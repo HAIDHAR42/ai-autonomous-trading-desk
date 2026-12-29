@@ -72,7 +72,7 @@ pip install -r requirements.txt
 streamlit run dashboard.py
 ```
 
-The initial dashboard is monitoring-only and uses an in-memory DEMO engine. Its paper-trading state resets when the app process restarts. It does not fetch live prices or place orders. Persistent storage and market-data integration are planned as separate steps.
+The initial dashboard is monitoring-only. It restores the DEMO paper ledger from a local JSON state file under `.data/` and excludes REAL account data. The `.data/` directory is git-ignored. Local persistence depends on the host providing durable disk storage; temporary hosting filesystems can still lose state after redeploys. The dashboard does not fetch live prices or place orders.
 
 ## Important
 
