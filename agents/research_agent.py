@@ -1,3 +1,4 @@
+
 """
 Research Agent
 Analyzes market conditions, technical data, news, and strategy research.
@@ -5,7 +6,6 @@ Analyzes market conditions, technical data, news, and strategy research.
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any
 
 
 @dataclass
@@ -26,13 +26,16 @@ class ResearchReport:
         if not self.symbol.strip():
             raise ValueError("Symbol is required")
 
-        if self.trend.upper() not in ("BULLISH", "BEARISH", "SIDEWAYS", "UNKNOWN"):
+        if self.trend.upper() not in (
+            "BULLISH", "BEARISH", "SIDEWAYS", "UNKNOWN"
+        ):
             raise ValueError("Invalid trend")
 
         return True
 
 
 class ResearchAgent:
+
     def __init__(self):
         self.name = "Research Agent"
         self.reports: dict[str, ResearchReport] = {}
@@ -47,20 +50,29 @@ class ResearchAgent:
     ) -> ResearchReport:
 
         report = ResearchReport(
-            symbol=symbol.upper(),
-            market=market.upper(),
-            trend=trend.upper(),
-            sentiment=sentiment.upper(),
+            symbol=symbol.strip().upper(),
+            market=market.strip().upper(),
+            trend=trend.strip().upper(),
+            sentiment=sentiment.strip().upper(),
             findings=findings or [],
         )
 
         report.validate()
-        self.reports[report.symbol] = report
+
+        key = f"{report.market}:{report.symbol}"
+        self.reports[key] = report
 
         return report
 
-    def get_report(self, symbol: str) -> ResearchReport | None:
-        return self.reports.get(symbol.upper())
+    def get_report(
+        self,
+        symbol: str,
+        market: str,
+    ) -> ResearchReport | None:
+
+        key = f"{market.strip().upper()}:{symbol.strip().upper()}"
+        return self.reports.get(key)
 
     def get_all_reports(self) -> list[ResearchReport]:
         return list(self.reports.values())
+        
