@@ -91,7 +91,7 @@ class AIBrain:
             self.decisions.append(result)
             return result
 
-        price = self.prices_agent.get_price(symbol)
+        price = self.prices_agent.get_price(symbol, market)
         research = self.research_agent.get_report(symbol)
         signal = self.signals_agent.get_signal(symbol)
 
