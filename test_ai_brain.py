@@ -7,22 +7,27 @@ from agents.research_agent import ResearchAgent
 from agents.signals_agent import SignalsAgent
 from agents.sizing_agent import SizingAgent
 from agents.reports_agent import ReportsAgent
+from agents.orders_agent import OrdersAgent
+from trade_agent import TradeAgent
 from execution_agent import ExecutionAgent
 
 
 class TestAIBrain(unittest.TestCase):
-
     def setUp(self):
         self.prices = PricesAgent()
         self.research = ResearchAgent()
         self.signals = SignalsAgent()
         self.sizing = SizingAgent()
+        self.orders = OrdersAgent()
+        self.trade = TradeAgent()
         self.execution = ExecutionAgent()
         self.brain = AIBrain(
             prices_agent=self.prices,
             research_agent=self.research,
             signals_agent=self.signals,
             sizing_agent=self.sizing,
+            orders_agent=self.orders,
+            trade_agent=self.trade,
             reports_agent=ReportsAgent(),
             execution_agent=self.execution,
         )
@@ -40,19 +45,23 @@ class TestAIBrain(unittest.TestCase):
             confidence=80, reason="Test BUY signal",
         )
 
-    def test_approved_demo_analysis_does_not_execute_order(self):
+    def test_approved_demo_analysis_prepares_but_does_not_execute_order(self):
         self.seed_market()
         result = self.brain.analyze_market("BTCUSD", "CRYPTO", "DEMO")
         self.assertEqual(result["decision"], "BUY")
         self.assertTrue(result["approved"])
         self.assertFalse(result["execution_enabled"])
+        self.assertIsNotNone(result["order_request"])
+        self.assertEqual(len(self.orders.get_requests()), 1)
         self.assertEqual(self.execution.get_orders("DEMO"), [])
+        self.assertEqual(self.trade.get_open_trades("DEMO"), [])
 
     def test_missing_market_data_returns_hold(self):
         result = self.brain.analyze_market("BTCUSD", "CRYPTO", "DEMO")
         self.assertEqual(result["decision"], "HOLD")
         self.assertFalse(result["approved"])
         self.assertIn("Market price is not available.", result["reasons"])
+        self.assertEqual(self.orders.get_requests(), [])
 
     def test_real_mode_is_blocked(self):
         result = self.brain.analyze_market("BTCUSD", "CRYPTO", "REAL")
@@ -60,6 +69,7 @@ class TestAIBrain(unittest.TestCase):
         self.assertFalse(result["approved"])
         self.assertFalse(result["real_trading_enabled"])
         self.assertEqual(self.execution.get_orders("REAL"), [])
+        self.assertEqual(self.orders.get_requests(), [])
 
     def test_invalid_market_is_rejected(self):
         with self.assertRaises(ValueError):
@@ -70,6 +80,32 @@ class TestAIBrain(unittest.TestCase):
         self.brain.analyze_market("BTCUSD", "CRYPTO", "DEMO")
         self.assertIsNotNone(self.brain.get_latest_decision())
         self.assertEqual(len(self.brain.get_decisions()), 1)
+
+    def test_all_seven_agents_are_reported(self):
+        names = [item["agent"] for item in self.brain.get_agent_statuses()]
+        self.assertEqual(len(names), 7)
+        self.assertEqual(
+            names,
+            [
+                "Prices Agent",
+                "Research Agent",
+                "Signals Agent",
+                "Sizing Agent",
+                "Orders Agent",
+                "Trade Agent",
+                "Reports Agent",
+            ],
+        )
+
+    def test_orders_agent_rejection_clears_approval(self):
+        self.seed_market()
+        self.orders.prepare_order = lambda decision: (_ for _ in ()).throw(
+            ValueError("test rejection")
+        )
+        result = self.brain.analyze_market("BTCUSD", "CRYPTO", "DEMO")
+        self.assertFalse(result["approved"])
+        self.assertIsNone(result["order_request"])
+        self.assertTrue(any("Orders Agent rejected" in reason for reason in result["reasons"]))
 
 
 if __name__ == "__main__":
