@@ -31,6 +31,7 @@ jobs:
           python -m unittest -v \
             test_execution_agent \
             test_market_data \
+            test_market_data_integration \
             test_prices_agent \
             test_reports_agent \
             test_trade_agent \
