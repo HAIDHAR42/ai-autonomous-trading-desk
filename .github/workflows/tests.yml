@@ -21,7 +21,16 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run Execution and Reports Agent tests
+      - name: Install dependencies
         run: |
-          python -m unittest -v test_execution_agent test_reports_agent
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run all agent tests
+        run: |
+          python -m unittest -v \
+            test_execution_agent \
+            test_market_data \
+            test_reports_agent \
+            test_trade_agent
           
