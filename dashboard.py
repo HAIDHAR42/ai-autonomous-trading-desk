@@ -180,6 +180,121 @@ if "last_price_refresh" in st.session_state:
     if not st.session_state.last_price_refresh and st.session_state.last_price_errors:
         st.error("Tiingo did not return a valid quote for the requested symbols.")
 
+st.subheader("Run a DEMO market analysis")
+st.caption(
+    "This version requires an operator-provided research view and signal. "
+    "It validates them through the seven-agent workflow; it does not invent "
+    "signals or claim autonomous technical/news analysis."
+)
+
+with st.form("demo_market_analysis_form"):
+    analysis_col1, analysis_col2 = st.columns(2)
+    with analysis_col1:
+        analysis_symbol = st.text_input(
+            "Symbol", value="BTCUSD", max_chars=20
+        ).strip().upper()
+        analysis_market = st.selectbox(
+            "Market", ["CRYPTO", "FOREX"]
+        )
+        research_trend = st.selectbox(
+            "Research trend",
+            ["UNKNOWN", "BULLISH", "BEARISH", "SIDEWAYS"],
+        )
+        research_sentiment = st.selectbox(
+            "Research sentiment",
+            ["UNKNOWN", "POSITIVE", "NEGATIVE", "NEUTRAL"],
+        )
+    with analysis_col2:
+        proposed_action = st.selectbox(
+            "Proposed signal", ["HOLD", "BUY", "SELL"]
+        )
+        signal_confidence = st.slider(
+            "Signal confidence (%)", min_value=0, max_value=100, value=70
+        )
+        stop_loss_text = st.text_input(
+            "Stop-loss price (required for BUY/SELL)", value=""
+        )
+        take_profit_text = st.text_input(
+            "Take-profit price (optional)", value=""
+        )
+    signal_reason = st.text_input(
+        "Reason for the proposed signal",
+        value="Operator-reviewed DEMO setup",
+    )
+    run_analysis = st.form_submit_button(
+        "Fetch quote and run seven-agent DEMO analysis",
+        disabled=not provider_status["configured"],
+        use_container_width=True,
+    )
+
+if run_analysis:
+    try:
+        if not analysis_symbol:
+            raise ValueError("Enter a market symbol.")
+        quote = (
+            market_data_provider.get_crypto_price(analysis_symbol)
+            if analysis_market == "CRYPTO"
+            else market_data_provider.get_forex_price(analysis_symbol)
+        )
+        price = prices_agent.process_price(
+            symbol=quote["symbol"],
+            market=quote["market"],
+            bid=quote["bid"],
+            ask=quote["ask"],
+            source=quote["source"],
+            timestamp=quote["timestamp"],
+        )
+        entry_price = (price.bid + price.ask) / Decimal("2")
+
+        stop_loss = (
+            Decimal(stop_loss_text.strip())
+            if stop_loss_text.strip()
+            else None
+        )
+        take_profit = (
+            Decimal(take_profit_text.strip())
+            if take_profit_text.strip()
+            else None
+        )
+
+        st.session_state.research_agent.analyze(
+            symbol=analysis_symbol,
+            market=analysis_market,
+            trend=research_trend,
+            sentiment=research_sentiment,
+            findings=[
+                "Research trend and sentiment were supplied by the operator.",
+                "A fresh Tiingo quote was validated before analysis.",
+            ],
+        )
+        st.session_state.signals_agent.generate_signal(
+            symbol=analysis_symbol,
+            market=analysis_market,
+            action=proposed_action,
+            entry_price=entry_price,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+            confidence=signal_confidence,
+            reason=signal_reason,
+        )
+        decision = ai_brain.analyze_market(
+            analysis_symbol, analysis_market, account_mode="DEMO"
+        )
+        st.session_state.last_analysis_result = decision
+        st.success("Seven-agent DEMO analysis completed.")
+        st.json(decision)
+        if decision.get("order_request"):
+            st.info(
+                "A paper-order request was prepared for review only. "
+                "No order was executed."
+            )
+        elif decision.get("decision") == "HOLD":
+            st.warning(
+                "No paper order was prepared. Review the HOLD reasons below."
+            )
+    except Exception as exc:
+        st.error(f"Analysis could not be completed: {exc}")
+
 st.subheader("System status")
 left, right = st.columns(2)
 with left:
