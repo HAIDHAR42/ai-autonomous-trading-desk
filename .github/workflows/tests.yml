@@ -35,5 +35,6 @@ jobs:
             test_reports_agent \
             test_trade_agent \
             test_signals_agent \
-            test_ai_brain
+            test_ai_brain \
+            test_state_store
           
