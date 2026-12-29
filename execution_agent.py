@@ -1,16 +1,11 @@
 
 """
 Execution Agent
-Multi-market execution engine for Crypto and Forex.
+Crypto and Forex execution with isolated Demo and Real accounts.
 
-Supports:
-- DEMO paper trading
-- REAL execution through an approved broker adapter
-- Separate account balances and order histories
-- Explicit Real trading authorization
-
-REAL trading is disabled by default.
-No live broker connection is included yet.
+Demo: Local paper execution.
+Real: Broker adapter interface, disabled by default.
+No live broker adapter is included in this version.
 """
 
 from dataclasses import dataclass
@@ -20,12 +15,10 @@ from typing import Optional, Protocol
 from uuid import uuid4
 
 
-def to_decimal(value) -> Decimal:
+def decimal_value(value) -> Decimal:
     result = Decimal(str(value))
-
     if not result.is_finite():
         raise ValueError("Value must be finite")
-
     return result
 
 
@@ -33,6 +26,7 @@ def to_decimal(value) -> Decimal:
 class Position:
     symbol: str
     market: str
+    side: str
     quantity: Decimal
     average_entry: Decimal
 
@@ -42,6 +36,7 @@ class Order:
     order_id: str
     symbol: str
     market: str
+    side: str
     action: str
     quantity: Decimal
     price: Decimal
@@ -52,12 +47,11 @@ class Order:
 
 
 class BrokerAdapter(Protocol):
-    """Interface for an approved live broker or exchange."""
-
     def place_order(
         self,
         symbol: str,
         market: str,
+        side: str,
         action: str,
         quantity: Decimal,
     ) -> dict:
@@ -72,19 +66,15 @@ class ExecutionAgent:
         real_balance: Decimal = Decimal("0"),
         broker_adapter: Optional[BrokerAdapter] = None,
     ):
-
         self.name = "Execution Agent"
 
         self.balances = {
-            "DEMO": to_decimal(demo_balance),
-            "REAL": to_decimal(real_balance),
+            "DEMO": decimal_value(demo_balance),
+            "REAL": decimal_value(real_balance),
         }
 
-        if self.balances["DEMO"] < 0:
-            raise ValueError("Demo balance cannot be negative")
-
-        if self.balances["REAL"] < 0:
-            raise ValueError("Real balance cannot be negative")
+        if any(balance < 0 for balance in self.balances.values()):
+            raise ValueError("Account balances cannot be negative")
 
         self.positions = {
             "DEMO": {},
@@ -97,20 +87,14 @@ class ExecutionAgent:
         }
 
         self.broker_adapter = broker_adapter
-
-        # Real trading is OFF until explicitly authorized.
         self.real_trading_enabled = False
 
     def enable_real_trading(self, confirmed: bool) -> None:
         if confirmed is not True:
-            raise PermissionError(
-                "Explicit confirmation is required."
-            )
+            raise PermissionError("Explicit confirmation required")
 
         if self.broker_adapter is None:
-            raise RuntimeError(
-                "A verified broker adapter must be configured first."
-            )
+            raise RuntimeError("No verified broker adapter configured")
 
         self.real_trading_enabled = True
 
@@ -121,6 +105,7 @@ class ExecutionAgent:
         self,
         symbol: str,
         market: str,
+        side: str,
         action: str,
         quantity: Decimal,
         price: Decimal,
@@ -130,99 +115,70 @@ class ExecutionAgent:
         mode = account_mode.strip().upper()
         symbol = symbol.strip().upper()
         market = market.strip().upper()
+        side = side.strip().upper()
         action = action.strip().upper()
 
         if mode not in ("DEMO", "REAL"):
             raise ValueError("Account mode must be DEMO or REAL")
 
+        if market not in ("CRYPTO", "FOREX"):
+            raise ValueError("Unsupported market")
+
+        if side not in ("LONG", "SHORT"):
+            raise ValueError("Side must be LONG or SHORT")
+
+        if action not in ("OPEN", "CLOSE"):
+            raise ValueError("Action must be OPEN or CLOSE")
+
         if not symbol:
             raise ValueError("Symbol is required")
 
-        if market not in ("CRYPTO", "FOREX"):
-            raise ValueError("Market must be CRYPTO or FOREX")
-
-        if action not in ("BUY", "SELL"):
-            raise ValueError("Action must be BUY or SELL")
-
-        qty = to_decimal(quantity)
-        execution_price = to_decimal(price)
+        qty = decimal_value(quantity)
+        execution_price = decimal_value(price)
 
         if qty <= 0 or execution_price <= 0:
             raise ValueError("Quantity and price must be positive")
 
-        # REAL execution requires explicit authorization.
         if mode == "REAL":
             if not self.real_trading_enabled:
-                raise PermissionError(
-                    "REAL trading is disabled. Enable it explicitly."
-                )
+                raise PermissionError("REAL trading is disabled")
 
             if self.broker_adapter is None:
-                raise RuntimeError("No broker adapter configured.")
+                raise RuntimeError("Broker adapter unavailable")
 
-            result = self.broker_adapter.place_order(
-                symbol=symbol,
-                market=market,
-                action=action,
-                quantity=qty,
+            raise NotImplementedError(
+                "Live broker execution is not implemented or verified yet"
             )
 
-            if not isinstance(result, dict):
-                raise RuntimeError("Invalid broker response.")
-
-            if result.get("success") is not True:
-                raise RuntimeError(
-                    str(result.get("message", "Broker rejected order"))
-                )
-
-            order = Order(
-                order_id=str(result.get("order_id", uuid4())),
-                symbol=symbol,
-                market=market,
-                action=action,
-                quantity=qty,
-                price=execution_price,
-                account_mode="REAL",
-                status="SUBMITTED",
-                timestamp=datetime.now(timezone.utc),
-                message="Submitted to configured broker.",
-            )
-
-            self.orders["REAL"].append(order)
-            return order
-
-        # DEMO paper execution only.
         return self._execute_demo(
-            symbol,
-            market,
-            action,
-            qty,
-            execution_price,
+            symbol, market, side, action, qty, execution_price
         )
 
     def _execute_demo(
         self,
         symbol: str,
         market: str,
+        side: str,
         action: str,
         quantity: Decimal,
         price: Decimal,
     ) -> Order:
 
-        balance = self.balances["DEMO"]
+        key = (market, symbol, side)
         positions = self.positions["DEMO"]
-        position = positions.get(symbol)
+        position = positions.get(key)
 
-        if action == "BUY":
+        if action == "OPEN":
             cost = quantity * price
 
-            if cost > balance:
-                raise ValueError("Insufficient DEMO balance.")
+            if cost > self.balances["DEMO"]:
+                raise ValueError("Insufficient DEMO balance")
 
             if position is None:
-                positions[symbol] = Position(
+                positions[key] = Position(
                     symbol=symbol,
                     market=market,
+                    side=side,
                     quantity=quantity,
                     average_entry=price,
                 )
@@ -232,33 +188,42 @@ class ExecutionAgent:
                     position.quantity * position.average_entry
                     + cost
                 )
-
                 position.quantity = total_quantity
                 position.average_entry = total_cost / total_quantity
 
             self.balances["DEMO"] -= cost
 
-        elif action == "SELL":
+        else:
             if position is None or position.quantity < quantity:
-                raise ValueError("Insufficient DEMO position to sell.")
+                raise ValueError("Insufficient DEMO position to close")
 
-            self.balances["DEMO"] += quantity * price
+            proceeds = quantity * price
+            original_cost = quantity * position.average_entry
+
+            if side == "LONG":
+                self.balances["DEMO"] += proceeds
+            else:
+                self.balances["DEMO"] += original_cost + (
+                    original_cost - proceeds
+                )
+
             position.quantity -= quantity
 
             if position.quantity == 0:
-                del positions[symbol]
+                del positions[key]
 
         order = Order(
             order_id=str(uuid4()),
             symbol=symbol,
             market=market,
+            side=side,
             action=action,
             quantity=quantity,
             price=price,
             account_mode="DEMO",
             status="PAPER_FILLED",
             timestamp=datetime.now(timezone.utc),
-            message="Demo paper order completed.",
+            message="Demo paper execution completed",
         )
 
         self.orders["DEMO"].append(order)
@@ -266,26 +231,20 @@ class ExecutionAgent:
 
     def get_balance(self, account_mode: str = "DEMO") -> Decimal:
         mode = account_mode.strip().upper()
-
         if mode not in self.balances:
             raise ValueError("Unknown account mode")
-
         return self.balances[mode]
 
     def get_positions(self, account_mode: str = "DEMO") -> list[Position]:
         mode = account_mode.strip().upper()
-
         if mode not in self.positions:
             raise ValueError("Unknown account mode")
-
         return list(self.positions[mode].values())
 
     def get_orders(self, account_mode: str = "DEMO") -> list[Order]:
         mode = account_mode.strip().upper()
-
         if mode not in self.orders:
             raise ValueError("Unknown account mode")
-
         return list(self.orders[mode])
 
     def get_status(self) -> dict:
@@ -293,9 +252,7 @@ class ExecutionAgent:
             "agent": self.name,
             "demo_enabled": True,
             "real_enabled": self.real_trading_enabled,
-            "real_adapter_configured": (
-                self.broker_adapter is not None
-            ),
+            "real_adapter_configured": self.broker_adapter is not None,
             "demo_balance": str(self.balances["DEMO"]),
             "real_balance": str(self.balances["REAL"]),
             "demo_positions": len(self.positions["DEMO"]),
