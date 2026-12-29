@@ -14,7 +14,7 @@ from agents.prices_agent import PricesAgent
 from agents.research_agent import ResearchAgent
 from agents.signals_agent import SignalsAgent
 from agents.sizing_agent import SizingAgent
-from agents.orders_agent import OrdersAgent
+from orders_agent import OrdersAgent
 from agents.reports_agent import ReportsAgent
 from trade_agent import TradeAgent
 
