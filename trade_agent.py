@@ -211,15 +211,17 @@ class TradeAgent:
             "status": trade.status,
         }
 
-    def update_market_price(
+        def update_market_price(
         self,
         symbol: str,
+        market: str,
         current_price,
         account_mode: str = "DEMO",
     ) -> list:
 
         mode = account_mode.strip().upper()
         symbol = symbol.strip().upper()
+        market = market.strip().upper()
         price = to_decimal(current_price)
 
         if mode not in ("DEMO", "REAL"):
@@ -228,13 +230,20 @@ class TradeAgent:
         if mode == "REAL":
             raise PermissionError("REAL monitoring is disabled")
 
+        if market not in ("CRYPTO", "FOREX"):
+            raise ValueError("Unknown market")
+
         if price <= 0:
             raise ValueError("Price must be positive")
 
         results = []
 
         for trade in list(self.trades[mode]):
-            if trade.symbol != symbol or trade.status != "OPEN":
+            if (
+                trade.symbol != symbol
+                or trade.market != market
+                or trade.status != "OPEN"
+            ):
                 continue
 
             reason = None
