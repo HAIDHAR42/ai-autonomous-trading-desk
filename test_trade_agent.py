@@ -76,7 +76,7 @@ class TestTradeAgent(unittest.TestCase):
         )
 
         results = self.agent.update_market_price(
-            "BTCUSD", "94"
+            "BTCUSD", "CRYPTO", "94"
         )
 
         self.assertEqual(len(results), 1)
@@ -90,7 +90,7 @@ class TestTradeAgent(unittest.TestCase):
         )
 
         results = self.agent.update_market_price(
-            "BTCUSD", "89"
+            "BTCUSD", "CRYPTO", "89"
         )
 
         self.assertEqual(len(results), 1)
