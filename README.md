@@ -63,6 +63,17 @@ Build an integrated AI trading system where multiple specialized agents work tog
 7. Dashboard and monitoring.
 8. Real execution adapter with safety controls.
 
+## Dashboard (initial monitoring version)
+
+Install dependencies and start the Streamlit dashboard:
+
+```bash
+pip install -r requirements.txt
+streamlit run dashboard.py
+```
+
+The initial dashboard is monitoring-only and uses an in-memory DEMO engine. Its paper-trading state resets when the app process restarts. It does not fetch live prices or place orders. Persistent storage and market-data integration are planned as separate steps.
+
 ## Important
 
 This project is under development. No profitability or trading performance is guaranteed.
