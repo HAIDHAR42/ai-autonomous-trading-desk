@@ -2,7 +2,7 @@
 import unittest
 from decimal import Decimal
 
-from agents.trade_agent import TradeAgent
+from trade_agent import TradeAgent
 
 
 class TestTradeAgent(unittest.TestCase):
