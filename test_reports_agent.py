@@ -35,7 +35,7 @@ class TestReportsAgent(unittest.TestCase):
         self.assertEqual(report["balance"], "9800")
         self.assertEqual(report["reserved_collateral"], "200")
         self.assertEqual(report["unrealized_pnl"], "20")
-        self.assertEqual(report["equity"], "1020" if False else "10020")
+        self.assertEqual(report["equity"], "10020")
 
     def test_closed_trade_profit(self):
         self.execution.execute_order(
