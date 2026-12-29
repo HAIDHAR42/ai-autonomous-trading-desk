@@ -1,79 +1,83 @@
 # AI Autonomous Trading Desk
 
-A Multi-Agent AI Trading Desk for Crypto and Forex.
-
-## Project Vision
-
-Build an integrated AI trading system where multiple specialized agents work together to analyze markets, evaluate risk, manage trades, and monitor performance.
+A multi-agent AI Trading Desk for Crypto, Forex, and Gold market research, monitoring, risk checks, and DEMO paper trading.
 
 ## Supported Markets
 
 - Cryptocurrency
 - Forex
-- XAUUSD (Gold)
+- XAUUSD (Gold) — provider symbol availability must be verified before relying on its quote.
 
-## Account Modes
+## Account and Safety Mode
 
-- Demo Trading: Enabled for initial testing.
-- Real Trading: Designed into the architecture but disabled by default.
-- Separate credentials, balances, trade histories, and execution routes.
+- The dashboard currently operates in DEMO / paper-trading mode.
+- Real order execution is disabled and is not available through the dashboard.
+- Do not add exchange trading credentials to this app.
+- Never commit API keys or passwords to the repository.
 
 ## AI Agent Architecture
 
-1. Strategy Agent — Market analysis and trade signals.
-2. News Agent — Financial news and market sentiment.
-3. Risk Agent — Position sizing and risk management.
-4. Orders Agent — Trade order management.
-5. Monitoring Agent — Performance tracking and alerts.
+- Prices Agent — validates and stores provider quotes.
+- Research Agent — stores market research.
+- Signals Agent — records analysis signals.
+- Sizing Agent — applies risk checks.
+- Reports Agent — summarizes paper-trading performance.
+- AI Brain — coordinates the agents.
+- Execution Agent — DEMO paper ledger only.
 
-## Research and Backtesting
+## Market Data
 
-- VectorBT
-- Historical market data
-- Strategy testing
-- Out-of-sample validation
-- Paper trading
+The dashboard uses the Tiingo adapter in `market_data.py`. It requests quotes only when the user presses **Refresh live prices from Tiingo**. The current dashboard requests BTCUSD, ETHUSD, EURUSD, GBPUSD, USDJPY, and XAUUSD.
 
-## System Architecture
+Set the `TIINGO_API_KEY` secret in the dashboard hosting platform. A GitHub Actions repository secret is not automatically passed to Streamlit Community Cloud.
 
-- Central AI Orchestrator
-- Crypto Market Engine
-- Forex Market Engine
-- Demo and Real Account Adapters
-- Unified Trading Dashboard
-- Risk Management Layer
+A successful CI test uses mocked provider responses; it does not prove that a real Tiingo API request or every requested ticker is supported. Verify live quote timestamps, returned symbols, and provider errors in the deployed dashboard before using prices for decisions.
 
-## Safety Rules
-
-- Demo mode is the initial operating mode.
-- Real trading is disabled by default.
-- Real execution requires explicit authorization.
-- API keys and passwords must never be committed.
-- Demo and Real accounts must remain isolated.
-- Risk limits must be enforced before order execution.
-
-## Development Roadmap
-
-1. Project architecture and documentation.
-2. Core AI orchestration.
-3. Market data connections.
-4. Specialized AI agents.
-5. VectorBT research and backtesting.
-6. Demo trading engine.
-7. Dashboard and monitoring.
-8. Real execution adapter with safety controls.
-
-## Dashboard (initial monitoring version)
-
-Install dependencies and start the Streamlit dashboard:
+## Run Locally
 
 ```bash
 pip install -r requirements.txt
 streamlit run dashboard.py
 ```
 
-The initial dashboard is monitoring-only. It restores the DEMO paper ledger from a local JSON state file under `.data/` and excludes REAL account data. The `.data/` directory is git-ignored. Local persistence depends on the host providing durable disk storage; temporary hosting filesystems can still lose state after redeploys. The dashboard does not fetch live prices or place orders.
+For local secrets, create `.streamlit/secrets.toml` (this file is git-ignored) with:
 
-## Important
+```toml
+TIINGO_API_KEY = "your_tiingo_api_key"
+```
 
-This project is under development. No profitability or trading performance is guaranteed.
+## Deploy on Streamlit Community Cloud
+
+1. Sign in to Streamlit Community Cloud with the GitHub account that can access this repository.
+2. Choose **Create app** and select repository `HAIDHAR42/ai-autonomous-trading-desk`.
+3. Select branch `main`.
+4. Set the app entry point to `dashboard.py`.
+5. In the app's **Advanced settings / Secrets**, add the following TOML secret, replacing the placeholder with your Tiingo key:
+
+   ```toml
+   TIINGO_API_KEY = "your_tiingo_api_key"
+   ```
+
+6. Deploy the app, then press **Refresh live prices from Tiingo** and check which symbols return valid quotes.
+
+Do not paste the API key into chat or commit it to GitHub. The deployed app needs its own Streamlit secret even if a similarly named GitHub Actions secret already exists.
+
+## DEMO State Persistence
+
+The current paper ledger is stored locally under `.data/`, which is excluded from Git. Streamlit Community Cloud may restart or replace its local filesystem, so this JSON file is not guaranteed to persist across redeployments or instance changes. Treat the dashboard as a monitoring and testing environment until durable external storage is added and tested.
+
+## Tests
+
+GitHub Actions runs the automated unit and integration tests. Tiingo integration tests use mocked responses and therefore validate application handling, not live provider connectivity.
+
+## Research and Backtesting Roadmap
+
+- Historical market data
+- VectorBT strategy research
+- Backtesting and out-of-sample validation
+- Durable paper-trading storage
+- Further dashboard monitoring and reporting
+
+## Disclaimer
+
+This project is under development. It does not guarantee profitability and must not be used as evidence that any strategy is profitable.
