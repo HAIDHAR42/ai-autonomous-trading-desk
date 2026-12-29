@@ -12,6 +12,7 @@ import streamlit as st
 
 from core.ai_brain import AIBrain
 from execution_agent import ExecutionAgent
+from state_store import PaperStateStore
 
 
 st.set_page_config(
@@ -20,10 +21,19 @@ st.set_page_config(
     layout="wide",
 )
 
+# Restore the DEMO ledger from local disk when the app session starts.
+if "paper_state_store" not in st.session_state:
+    st.session_state.paper_state_store = PaperStateStore()
+
 # Keep one in-process instance while the Streamlit session is active.
 if "execution_agent" not in st.session_state:
     st.session_state.execution_agent = ExecutionAgent(
         demo_balance=Decimal("10000")
+    )
+    st.session_state.paper_state_restored = (
+        st.session_state.paper_state_store.load(
+            st.session_state.execution_agent
+        )
     )
 
 if "ai_brain" not in st.session_state:
@@ -37,9 +47,15 @@ ai_brain = st.session_state.ai_brain
 st.title("AI Autonomous Trading Desk")
 st.caption("Unified monitoring dashboard · DEMO / paper trading only")
 
+if st.session_state.paper_state_restored:
+    st.success("Previous DEMO paper-trading state restored from local storage.")
+else:
+    st.info("No saved DEMO state found. A fresh paper account is active.")
+
 st.warning(
-    "Paper-trading state is currently held in memory for this app session. "
-    "It resets when the app process restarts. No real orders are sent."
+    "DEMO state is saved locally on this machine. If the hosting platform "
+    "uses temporary storage, data may still be lost when the app is redeployed. "
+    "No real orders are sent."
 )
 
 status = ai_brain.get_status()
