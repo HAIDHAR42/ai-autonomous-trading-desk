@@ -19,11 +19,18 @@ A multi-agent AI Trading Desk for Crypto, Forex, and Gold market research, monit
 
 - Prices Agent — validates and stores provider quotes.
 - Research Agent — stores market research.
-- Signals Agent — records analysis signals.
-- Sizing Agent — applies risk checks.
-- Reports Agent — summarizes paper-trading performance.
-- AI Brain — coordinates the agents.
-- Execution Agent — DEMO paper ledger only.
+- Signals Agent — records BUY, SELL, or HOLD analysis.
+- Sizing Agent — applies position-size and risk checks.
+- Orders Agent — validates and prepares approved DEMO paper-order requests; it does not execute them.
+- Trade Agent — provides a separate DEMO trade simulator and stop-loss / take-profit lifecycle tools.
+- Reports Agent — summarizes the canonical Execution Agent paper ledger.
+- AI Brain — coordinates all seven specialist agents.
+- Execution Agent — canonical DEMO paper ledger only; REAL execution is disabled.
+
+The dashboard shares one instance of each specialist agent with the AI Brain.
+Orders Agent requests are preparation records only. They do not change the
+Execution Agent balance or positions. Trade Agent's standalone simulator is
+displayed separately so the dashboard does not create duplicate positions.
 
 ## Market Data
 
