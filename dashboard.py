@@ -1,8 +1,8 @@
 """
-Initial read-only dashboard for the AI Autonomous Trading Desk.
+Read-only monitoring dashboard for the AI Autonomous Trading Desk.
 
-This interface displays the DEMO engine, AI Brain, and reporting metrics.
-It does not fetch prices, generate signals, or place orders.
+The dashboard shares the same seven agent instances with the AI Brain.
+Tiingo quotes are fetched only after an explicit refresh click.
 """
 
 from decimal import Decimal
@@ -15,6 +15,11 @@ from execution_agent import ExecutionAgent
 from state_store import PaperStateStore
 from agents.reports_agent import ReportsAgent
 from agents.prices_agent import PricesAgent
+from agents.research_agent import ResearchAgent
+from agents.signals_agent import SignalsAgent
+from agents.sizing_agent import SizingAgent
+from agents.orders_agent import OrdersAgent
+from trade_agent import TradeAgent
 from market_data import MarketDataProvider
 
 
@@ -24,11 +29,9 @@ st.set_page_config(
     layout="wide",
 )
 
-# Restore the DEMO ledger from local disk when the app session starts.
 if "paper_state_store" not in st.session_state:
     st.session_state.paper_state_store = PaperStateStore()
 
-# Keep one in-process instance while the Streamlit session is active.
 if "execution_agent" not in st.session_state:
     st.session_state.execution_agent = ExecutionAgent(
         demo_balance=Decimal("10000")
@@ -39,8 +42,19 @@ if "execution_agent" not in st.session_state:
         )
     )
 
-if "prices_agent" not in st.session_state:
-    st.session_state.prices_agent = PricesAgent()
+# Create each specialist once and pass those exact instances to the Brain.
+agent_defaults = {
+    "prices_agent": PricesAgent,
+    "research_agent": ResearchAgent,
+    "signals_agent": SignalsAgent,
+    "sizing_agent": SizingAgent,
+    "orders_agent": OrdersAgent,
+    "trade_agent": TradeAgent,
+    "reports_agent": ReportsAgent,
+}
+for key, factory in agent_defaults.items():
+    if key not in st.session_state:
+        st.session_state[key] = factory()
 
 if "market_data_provider" not in st.session_state:
     api_key = os.getenv("TIINGO_API_KEY")
@@ -50,12 +64,16 @@ if "market_data_provider" not in st.session_state:
         pass
     st.session_state.market_data_provider = MarketDataProvider(api_key=api_key)
 
-if "reports_agent" not in st.session_state:
-    st.session_state.reports_agent = ReportsAgent()
-
 if "ai_brain" not in st.session_state:
     st.session_state.ai_brain = AIBrain(
-        execution_agent=st.session_state.execution_agent
+        prices_agent=st.session_state.prices_agent,
+        research_agent=st.session_state.research_agent,
+        signals_agent=st.session_state.signals_agent,
+        sizing_agent=st.session_state.sizing_agent,
+        orders_agent=st.session_state.orders_agent,
+        trade_agent=st.session_state.trade_agent,
+        reports_agent=st.session_state.reports_agent,
+        execution_agent=st.session_state.execution_agent,
     )
 
 execution_agent = st.session_state.execution_agent
@@ -122,6 +140,7 @@ if st.button("Refresh live prices from Tiingo", disabled=not provider_status["co
                 if market == "CRYPTO"
                 else market_data_provider.get_forex_price(symbol)
             )
+            # This is the same Prices Agent instance used by the AI Brain.
             price = prices_agent.process_price(
                 symbol=quote["symbol"],
                 market=quote["market"],
@@ -163,11 +182,11 @@ if "last_price_refresh" in st.session_state:
 
 st.subheader("System status")
 left, right = st.columns(2)
-
 with left:
     st.markdown("**AI Brain**")
     st.write("Status: Ready for analysis")
     st.write(f"Decisions recorded: {status['total_decisions']}")
+    st.write(f"Paper-order requests prepared: {status['total_order_requests']}")
     st.write(f"Order execution enabled: {status['execution_enabled']}")
 
 with right:
@@ -176,18 +195,45 @@ with right:
     st.write("Real trading: Disabled")
     st.write("Real execution: Not available")
 
-st.subheader("Agent status")
-agent_names = [
-    status["prices_agent"],
-    status["research_agent"],
-    status["signals_agent"],
-    status["sizing_agent"],
-    status["reports_agent"],
-]
+st.subheader("Seven-agent status")
 st.dataframe(
-    [{"Agent": name, "Role status": "Loaded"} for name in agent_names],
+    ai_brain.get_agent_statuses(),
     use_container_width=True,
     hide_index=True,
+)
+
+st.subheader("Prepared paper-order requests")
+requests = st.session_state.orders_agent.get_requests()
+if requests:
+    st.dataframe(
+        [
+            {
+                "Order ID": request.order_id,
+                "Symbol": request.symbol,
+                "Market": request.market,
+                "Side": request.side,
+                "Quantity": str(request.quantity),
+                "Reference price": str(request.reference_price),
+                "Status": request.status,
+            }
+            for request in reversed(requests)
+        ],
+        use_container_width=True,
+        hide_index=True,
+    )
+else:
+    st.info("No paper-order requests have been prepared.")
+
+st.subheader("Trade Agent status")
+trade_status = st.session_state.trade_agent.get_status()
+st.write(
+    f"DEMO open trades: {trade_status['demo_open_trades']} · "
+    f"DEMO closed trades: {trade_status['demo_closed_trades']} · "
+    "REAL trading: Disabled"
+)
+st.caption(
+    "Trade Agent's standalone simulator is monitored separately from the "
+    "Execution Agent's canonical DEMO ledger; no duplicate positions are created."
 )
 
 st.subheader("Open DEMO positions")
