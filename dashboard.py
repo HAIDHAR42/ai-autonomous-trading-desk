@@ -6,6 +6,7 @@ It does not fetch prices, generate signals, or place orders.
 """
 
 from decimal import Decimal
+import os
 
 import streamlit as st
 
@@ -13,6 +14,8 @@ from core.ai_brain import AIBrain
 from execution_agent import ExecutionAgent
 from state_store import PaperStateStore
 from agents.reports_agent import ReportsAgent
+from agents.prices_agent import PricesAgent
+from market_data import MarketDataProvider
 
 
 st.set_page_config(
@@ -36,6 +39,17 @@ if "execution_agent" not in st.session_state:
         )
     )
 
+if "prices_agent" not in st.session_state:
+    st.session_state.prices_agent = PricesAgent()
+
+if "market_data_provider" not in st.session_state:
+    api_key = os.getenv("TIINGO_API_KEY")
+    try:
+        api_key = api_key or st.secrets.get("TIINGO_API_KEY")
+    except Exception:
+        pass
+    st.session_state.market_data_provider = MarketDataProvider(api_key=api_key)
+
 if "reports_agent" not in st.session_state:
     st.session_state.reports_agent = ReportsAgent()
 
@@ -48,6 +62,8 @@ execution_agent = st.session_state.execution_agent
 execution_agent.state_store = st.session_state.paper_state_store
 ai_brain = st.session_state.ai_brain
 reports_agent = st.session_state.reports_agent
+prices_agent = st.session_state.prices_agent
+market_data_provider = st.session_state.market_data_provider
 
 st.title("AI Autonomous Trading Desk")
 st.caption("Unified monitoring dashboard · DEMO / paper trading only")
@@ -76,6 +92,74 @@ col2.metric("Estimated equity", f"${Decimal(report['equity']):,.2f}")
 col3.metric("Open positions", len(positions))
 col4.metric("Realized P&L", f"${realized_pnl:,.2f}")
 st.caption("Equity excludes unrealized P&L until current market prices are available.")
+
+st.subheader("Live market prices · Tiingo")
+provider_status = market_data_provider.get_status()
+if provider_status["configured"]:
+    st.success("Tiingo API key detected. Press refresh to request current quotes.")
+else:
+    st.warning(
+        "Tiingo API key is not available to this dashboard runtime. "
+        "Add TIINGO_API_KEY to the app hosting secrets/environment; "
+        "a GitHub Actions secret is not automatically shared with the app."
+    )
+
+if st.button("Refresh live prices from Tiingo", disabled=not provider_status["configured"]):
+    requested_symbols = [
+        ("BTCUSD", "CRYPTO"),
+        ("ETHUSD", "CRYPTO"),
+        ("EURUSD", "FOREX"),
+        ("GBPUSD", "FOREX"),
+        ("USDJPY", "FOREX"),
+        ("XAUUSD", "FOREX"),
+    ]
+    successful = []
+    failures = []
+    for symbol, market in requested_symbols:
+        try:
+            quote = (
+                market_data_provider.get_crypto_price(symbol)
+                if market == "CRYPTO"
+                else market_data_provider.get_forex_price(symbol)
+            )
+            price = prices_agent.process_price(
+                symbol=quote["symbol"],
+                market=quote["market"],
+                bid=quote["bid"],
+                ask=quote["ask"],
+                source=quote["source"],
+                timestamp=quote["timestamp"],
+            )
+            successful.append(price)
+        except Exception as exc:
+            failures.append(f"{symbol}: {exc}")
+    st.session_state.last_price_refresh = successful
+    st.session_state.last_price_errors = failures
+
+if "last_price_refresh" in st.session_state:
+    if st.session_state.last_price_refresh:
+        st.dataframe(
+            [
+                {
+                    "Symbol": p.symbol,
+                    "Market": p.market,
+                    "Bid": str(p.bid),
+                    "Ask": str(p.ask),
+                    "Spread": str(p.spread),
+                    "Quote time (UTC)": p.timestamp.isoformat(),
+                    "Source": p.source,
+                }
+                for p in st.session_state.last_price_refresh
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+    if st.session_state.last_price_errors:
+        st.warning("Some symbols could not be fetched: " + "; ".join(
+            st.session_state.last_price_errors
+        ))
+    if not st.session_state.last_price_refresh and st.session_state.last_price_errors:
+        st.error("Tiingo did not return a valid quote for the requested symbols.")
 
 st.subheader("System status")
 left, right = st.columns(2)
@@ -167,6 +251,6 @@ else:
     st.info("No AI market analysis has been submitted in this session.")
 
 st.caption(
-    "Dashboard is monitoring-only. Market-data integration and "
-    "controlled analysis workflows are separate development steps."
+    "Live quotes are fetched only when you press refresh. They are displayed "
+    "as provider quotes and are not used to place real orders."
 )
