@@ -211,7 +211,7 @@ class TradeAgent:
             "status": trade.status,
         }
 
-        def update_market_price(
+    def update_market_price(
         self,
         symbol: str,
         market: str,
