@@ -33,5 +33,7 @@ jobs:
             test_market_data \
             test_prices_agent \
             test_reports_agent \
-            test_trade_agent
+            test_trade_agent \
+            test_signals_agent \
+            test_ai_brain
           
