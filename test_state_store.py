@@ -34,6 +34,20 @@ class TestPaperStateStore(unittest.TestCase):
                 Decimal("0.5"),
             )
 
+    def test_execution_agent_auto_saves_when_store_is_attached(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = PaperStateStore(Path(folder) / "paper.json")
+            agent = ExecutionAgent(Decimal("10000"))
+            agent.state_store = store
+            agent.execute_order(
+                "BTCUSD", "CRYPTO", "LONG", "OPEN", "1", "100"
+            )
+
+            restored = ExecutionAgent(Decimal("1"))
+            self.assertTrue(store.load(restored))
+            self.assertEqual(len(restored.get_orders("DEMO")), 1)
+            self.assertEqual(len(restored.get_positions("DEMO")), 1)
+
     def test_missing_file_returns_false(self):
         with tempfile.TemporaryDirectory() as folder:
             store = PaperStateStore(Path(folder) / "missing.json")
