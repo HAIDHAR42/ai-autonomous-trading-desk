@@ -42,6 +42,7 @@ if "ai_brain" not in st.session_state:
     )
 
 execution_agent = st.session_state.execution_agent
+execution_agent.state_store = st.session_state.paper_state_store
 ai_brain = st.session_state.ai_brain
 
 st.title("AI Autonomous Trading Desk")
@@ -150,7 +151,6 @@ else:
     st.info("No AI market analysis has been submitted in this session.")
 
 st.caption(
-    "Dashboard phase 1 is monitoring-only. Market data integration, "
-    "persistent trade storage, and controlled analysis workflows are "
-    "separate development steps."
+    "Dashboard phase 1 is monitoring-only. Market-data integration and "
+    "controlled analysis workflows are separate development steps."
 )
