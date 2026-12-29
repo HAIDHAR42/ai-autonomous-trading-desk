@@ -1,147 +1,189 @@
 # AI Autonomous Trading Desk — System Architecture
 
-## 1. System Overview
+## 1. Project Overview
 
-A multi-agent AI trading platform for Cryptocurrency and Forex.
+A multi-agent autonomous trading platform for Cryptocurrency and Forex.
 
-The system uses a central orchestrator to coordinate specialized AI agents, market data services, risk controls, execution adapters, and a unified dashboard.
+The platform coordinates seven specialized agents through a Central AI Brain.
+
+It supports Demo and Real account architectures, independent market engines, research tools, execution adapters, and a unified dashboard.
 
 ## 2. Central AI Brain
 
-The Central AI Orchestrator coordinates the entire system.
+The Central AI Orchestrator coordinates all agents and system services.
 
 Responsibilities:
-- Receive market data and analysis from agents.
-- Coordinate agent communication.
-- Evaluate trading decisions.
+- Coordinate communication between agents.
+- Collect and evaluate market analysis.
+- Manage the trading decision workflow.
 - Enforce risk approval before execution.
 - Support interchangeable AI providers such as OpenAI and Claude.
-- Record decisions and explanations.
+- Record decisions and agent activity.
 
-## 3. Specialized AI Agents
+## 3. Seven-Agent Architecture
 
-### Strategy Agent
-- Analyze market structure and trends.
+### 1. Prices Agent
+- Collect live and historical market prices.
+- Process candles, order books, and market volume.
+- Support Crypto and Forex data sources.
+- Validate incoming market data.
+
+### 2. Research Agent
+- Analyze market conditions and financial news.
+- Study economic calendars and market sentiment.
+- Perform technical and quantitative research.
+- Use VectorBT for strategy research and backtesting.
+- Provide research findings to the Signals Agent.
+
+### 3. Signals Agent
 - Generate BUY, SELL, or HOLD signals.
+- Analyze market structure and indicators.
 - Identify entry, stop-loss, and take-profit levels.
-- Use configurable technical strategies.
+- Send proposed trades for risk evaluation.
 
-### News Agent
-- Monitor financial news.
-- Analyze economic calendars.
-- Evaluate market sentiment.
-- Provide relevant news context.
-
-### Risk Agent
+### 4. Sizing Agent
 - Calculate position sizes.
-- Enforce daily loss limits.
-- Check exposure and open positions.
+- Evaluate account balance and exposure.
+- Enforce daily loss and risk limits.
 - Approve or reject proposed trades.
+- Prevent orders that exceed configured risk limits.
 
-### Orders Agent
+### 5. Orders Agent
 - Receive approved trade instructions.
+- Validate order parameters.
 - Route orders through the selected account adapter.
-- Support Demo and Real execution interfaces.
-- Record order status and execution details.
+- Handle order status and execution responses.
+- Keep Demo and Real routing separate.
 
-### Monitoring Agent
-- Monitor open positions.
-- Track profit and loss.
-- Detect execution errors.
-- Generate alerts and performance reports.
+### 6. Trade Agent
+- Manage active trades and open positions.
+- Monitor stop-loss and take-profit conditions.
+- Track trade lifecycle and execution status.
+- Support trade management in Crypto and Forex.
+
+### 7. Reports Agent
+- Generate trading performance reports.
+- Track realized and unrealized P&L.
+- Analyze win rate, drawdown, and risk metrics.
+- Report agent activity and system errors.
+- Provide information to the unified dashboard.
 
 ## 4. Market Engines
 
-### Cryptocurrency Engine
+### Crypto Engine
 - Support selected cryptocurrency exchanges.
-- Process market prices and trading data.
-- Support spot and derivatives through separate adapters.
+- Support market data and order execution adapters.
+- Allow spot and derivatives through separate interfaces.
+- Support exchange-specific rules and symbols.
 
 ### Forex Engine
 - Support selected Forex brokers.
 - Process currency pairs and XAUUSD.
-- Handle broker-specific symbols and trading rules.
+- Handle broker-specific symbols and contract rules.
+- Support broker Demo and Real adapters.
 
-## 5. Account Architecture
+## 5. Account Modes
 
 ### Demo Mode
 - Initial operating mode.
-- Uses simulated or broker-provided demo accounts.
-- Stores separate balances and trade histories.
+- Support simulated or broker-provided Demo accounts.
+- Maintain separate balances and trade histories.
+- Test strategies and execution workflows.
 
 ### Real Mode
 - Designed into the architecture.
 - Disabled by default.
 - Requires explicit user authorization.
 - Uses separate credentials and execution adapters.
-- Must pass risk checks before every order.
+- Requires risk approval before every order.
 
-Demo and Real environments must never share execution credentials or balances.
+Demo and Real environments must remain completely isolated.
 
-## 6. Research and Backtesting
+## 6. Research and Quantitative Tools
 
-- VectorBT integration.
-- Historical market data.
-- Strategy backtesting.
-- Transaction fees and spread modelling.
-- Slippage and funding-cost modelling where applicable.
-- Out-of-sample validation.
-- Paper trading and forward testing.
+- VectorBT for strategy research and backtesting.
+- TA-Lib for technical indicators.
+- Riskfolio-Lib for portfolio risk research.
+- QuantStats for performance analytics.
+- Historical data and out-of-sample validation.
+- Fees, spread, slippage, and funding-cost modelling.
 
-## 7. Data and Integration Layer
+## 7. Integration Layer
 
-- Market data providers.
+- Central AI provider interface.
 - Exchange API adapters.
 - Broker API adapters.
-- AI provider interfaces.
+- Market data services.
 - News and economic calendar services.
-- Persistent database and trade logs.
+- Database and persistent trade logs.
+- Agent communication and orchestration services.
 
-All external integrations must use secure configuration and error handling.
+Potential integrations will be evaluated and tested before adoption.
 
-## 8. Unified Dashboard
+## 8. Unified Trading Dashboard
 
 The dashboard will display:
 
 - Crypto and Forex markets.
 - Demo and Real account status.
 - Account balances.
-- Open positions.
+- Open positions and orders.
 - Trade history.
-- Profit and loss.
-- Risk exposure.
-- Agent activity.
-- System alerts.
+- Realized and unrealized P&L.
+- Risk exposure and drawdown.
+- Seven-agent activity.
+- System alerts and reports.
 
 ## 9. Safety and Security
 
+- Demo-first development.
 - Real trading disabled by default.
 - Explicit authorization required for Real execution.
 - Risk approval required before order routing.
 - Separate Demo and Real credentials.
-- API keys must never be committed to GitHub.
+- Never commit API keys or passwords.
 - Public repository must contain no secrets.
-- All trading decisions and executions must be logged.
-- Emergency stop mechanism required.
+- Log all trading decisions and executions.
+- Provide an emergency stop mechanism.
 
 ## 10. Development Principles
 
-- Modular architecture.
-- Independent market adapters.
+- Modular and testable architecture.
+- Independent Crypto and Forex engines.
 - Replaceable AI providers.
-- Testable agent interfaces.
-- Reliable data validation.
-- Demo-first development.
-- No assumption of guaranteed profitability.
+- Independent agent interfaces.
+- Reliable market data validation.
+- Secure API integrations.
+- Demo-first testing.
+- No guaranteed profitability claims.
 
-## 11. High-Level Workflow
+## 11. Trading Workflow
 
-Market Data
-    -> Strategy Agent
-    -> News Agent
-    -> Central AI Orchestrator
-    -> Risk Agent
-    -> Orders Agent
-    -> Demo or Authorized Real Adapter
-    -> Monitoring Agent
-    -> Dashboard and Trade Logs
+1. Prices Agent collects market data.
+2. Research Agent analyzes market conditions.
+3. Signals Agent proposes a trading signal.
+4. Sizing Agent evaluates and approves risk.
+5. Orders Agent routes the approved order.
+6. Trade Agent manages the active position.
+7. Reports Agent records and reports performance.
+
+The Central AI Brain coordinates the entire workflow.
+
+## 12. Development Roadmap
+
+1. Finalize system architecture.
+2. Build Central AI Orchestrator.
+3. Build the seven agent interfaces.
+4. Integrate Crypto and Forex market data.
+5. Integrate research and backtesting tools.
+6. Build Demo execution adapters.
+7. Build trade management and reporting.
+8. Develop the unified dashboard.
+9. Test safety and reliability.
+10. Implement Real execution adapters with authorization controls.
+
+## Important
+
+This project is under development.
+
+All trading systems must be tested before deployment. No profitability or trading performance is guaranteed.
