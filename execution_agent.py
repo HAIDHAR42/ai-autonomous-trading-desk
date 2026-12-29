@@ -95,6 +95,8 @@ class ExecutionAgent:
         }
 
         self.real_trading_enabled = False
+        # Optional local DEMO persistence hook, assigned by the dashboard.
+        self.state_store = None
 
     def enable_real_trading(self, confirmed: bool) -> None:
         if confirmed is not True:
@@ -246,6 +248,10 @@ class ExecutionAgent:
         )
 
         self.orders["DEMO"].append(order)
+
+        if self.state_store is not None:
+            self.state_store.save(self)
+
         return order
 
     def get_balance(self, account_mode: str = "DEMO") -> Decimal:
