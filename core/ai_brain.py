@@ -1,0 +1,228 @@
+
+"""
+Central AI Brain
+Coordinates the specialized agents of the AI Autonomous Trading Desk.
+
+Current version:
+- Collects market prices, research and signals.
+- Requests risk evaluation.
+- Produces structured trading decisions.
+- Does NOT execute orders.
+- DEMO analysis only for approved trade decisions.
+- REAL trading remains unavailable.
+"""
+
+from datetime import datetime, timezone
+from decimal import Decimal
+from typing import Optional
+
+from agents.prices_agent import PricesAgent
+from agents.research_agent import ResearchAgent
+from agents.signals_agent import SignalsAgent
+from agents.sizing_agent import SizingAgent
+from agents.reports_agent import ReportsAgent
+
+
+class AIBrain:
+
+    def __init__(
+        self,
+        prices_agent: Optional[PricesAgent] = None,
+        research_agent: Optional[ResearchAgent] = None,
+        signals_agent: Optional[SignalsAgent] = None,
+        sizing_agent: Optional[SizingAgent] = None,
+        reports_agent: Optional[ReportsAgent] = None,
+        execution_agent=None,
+    ):
+
+        self.name = "Central AI Brain"
+
+        self.prices_agent = prices_agent or PricesAgent()
+        self.research_agent = research_agent or ResearchAgent()
+        self.signals_agent = signals_agent or SignalsAgent()
+        self.sizing_agent = sizing_agent or SizingAgent()
+        self.reports_agent = reports_agent or ReportsAgent()
+
+        self.execution_agent = execution_agent
+
+        self.decisions = []
+
+        # No automatic order execution in this version.
+        self.execution_enabled = False
+        self.real_trading_enabled = False
+
+    def analyze_market(
+        self,
+        symbol: str,
+        market: str,
+        account_mode: str = "DEMO",
+    ) -> dict:
+
+        symbol = symbol.strip().upper()
+        market = market.strip().upper()
+        mode = account_mode.strip().upper()
+
+        if not symbol:
+            raise ValueError("Symbol is required.")
+
+        if market not in ("CRYPTO", "FOREX"):
+            raise ValueError("Unsupported market.")
+
+        if mode not in ("DEMO", "REAL"):
+            raise ValueError("Account mode must be DEMO or REAL.")
+
+        result = {
+            "brain": self.name,
+            "symbol": symbol,
+            "market": market,
+            "account_mode": mode,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "decision": "HOLD",
+            "approved": False,
+            "execution_enabled": False,
+            "real_trading_enabled": False,
+            "reasons": [],
+        }
+
+        if mode == "REAL":
+            result["reasons"].append(
+                "REAL trading is unavailable in this version."
+            )
+            self.decisions.append(result)
+            return result
+
+        price = self.prices_agent.get_price(symbol)
+        research = self.research_agent.get_report(symbol)
+        signal = self.signals_agent.get_signal(symbol)
+
+        if price is None:
+            result["reasons"].append(
+                "Market price is not available."
+            )
+
+        if research is None:
+            result["reasons"].append(
+                "Research report is not available."
+            )
+
+        if signal is None:
+            result["reasons"].append(
+                "Trading signal is not available."
+            )
+
+        if result["reasons"]:
+            self.decisions.append(result)
+            return result
+
+        if price.market != market or signal.market != market:
+            result["reasons"].append(
+                "Market information does not match."
+            )
+            self.decisions.append(result)
+            return result
+
+        if research.market.upper() != market:
+            result["reasons"].append(
+                "Research market does not match."
+            )
+            self.decisions.append(result)
+            return result
+
+        if signal.action == "HOLD":
+            result["reasons"].append(
+                "Signals Agent recommends HOLD."
+            )
+            self.decisions.append(result)
+            return result
+
+        if signal.action not in ("BUY", "SELL"):
+            result["reasons"].append(
+                "Unsupported signal action."
+            )
+            self.decisions.append(result)
+            return result
+
+        if signal.confidence <= 0:
+            result["reasons"].append(
+                "Signal confidence is not sufficient."
+            )
+            self.decisions.append(result)
+            return result
+
+        balance = Decimal("10000")
+
+        if self.execution_agent is not None:
+            balance = self.execution_agent.get_balance("DEMO")
+            self.sizing_agent.open_positions = len(
+                self.execution_agent.get_positions("DEMO")
+            )
+
+        risk = self.sizing_agent.evaluate_trade(
+            symbol=symbol,
+            market=market,
+            action=signal.action,
+            account_mode="DEMO",
+            account_balance=balance,
+            entry_price=signal.entry_price,
+            stop_loss=signal.stop_loss,
+        )
+
+        result.update({
+            "decision": signal.action,
+            "confidence": signal.confidence,
+            "entry_price": str(signal.entry_price),
+            "stop_loss": (
+                str(signal.stop_loss)
+                if signal.stop_loss is not None
+                else None
+            ),
+            "take_profit": (
+                str(signal.take_profit)
+                if signal.take_profit is not None
+                else None
+            ),
+            "market_bid": str(price.bid),
+            "market_ask": str(price.ask),
+            "research_trend": research.trend,
+            "research_sentiment": research.sentiment,
+            "risk_approved": risk.approved,
+            "position_size": str(risk.position_size),
+            "risk_amount": str(risk.risk_amount),
+            "approved": risk.approved,
+            "reasons": [
+                signal.reason,
+                risk.reason,
+            ],
+        })
+
+        # Approval is analytical only.
+        # No order is sent to the Execution Agent.
+        result["execution_enabled"] = False
+
+        self.decisions.append(result)
+
+        return result
+
+    def get_decisions(self) -> list:
+        return list(self.decisions)
+
+    def get_latest_decision(self):
+        if not self.decisions:
+            return None
+
+        return self.decisions[-1]
+
+    def get_status(self) -> dict:
+        return {
+            "brain": self.name,
+            "version": "0.1.0",
+            "prices_agent": self.prices_agent.name,
+            "research_agent": self.research_agent.name,
+            "signals_agent": self.signals_agent.name,
+            "sizing_agent": self.sizing_agent.name,
+            "reports_agent": self.reports_agent.name,
+            "execution_enabled": self.execution_enabled,
+            "real_trading_enabled": self.real_trading_enabled,
+            "total_decisions": len(self.decisions),
+        }
+        
