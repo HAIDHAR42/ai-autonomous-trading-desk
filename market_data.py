@@ -1,24 +1,24 @@
-
 """
-Market Data Provider
-Fetches and validates Crypto and Forex market data.
+Tiingo market-data adapter.
+
+Fetches and normalizes Crypto and Forex top-of-book quotes.
+No credentials are stored in source code; provide TIINGO_API_KEY via
+the environment or the hosting platform's secret manager.
 """
 
 import os
-import requests
-from decimal import Decimal
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
+
+import requests
 
 
 class MarketDataProvider:
-
-    def __init__(self, api_key=None):
+    def __init__(self, api_key=None, session=None):
         self.name = "Tiingo Market Data Provider"
         self.api_key = api_key or os.getenv("TIINGO_API_KEY")
-
         self.base_url = "https://api.tiingo.com"
-
-        self.session = requests.Session()
+        self.session = session or requests.Session()
 
         if self.api_key:
             self.session.headers.update({
@@ -26,68 +26,80 @@ class MarketDataProvider:
             })
 
     def validate_price(self, price):
-        value = Decimal(str(price))
+        try:
+            value = Decimal(str(price))
+        except (InvalidOperation, TypeError, ValueError):
+            raise ValueError("Invalid market price")
 
         if not value.is_finite() or value <= 0:
             raise ValueError("Invalid market price")
-
         return value
 
-    def get_crypto_price(self, ticker):
+    @staticmethod
+    def _parse_timestamp(value):
+        if not isinstance(value, str) or not value.strip():
+            raise ValueError("Tiingo quote timestamp is missing")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            raise ValueError("Tiingo quote timestamp is invalid")
+        if parsed.tzinfo is None:
+            raise ValueError("Tiingo quote timestamp must include timezone")
+        return parsed.astimezone(timezone.utc)
 
+    def _request_quote(self, url, params=None):
         if not self.api_key:
             raise ValueError("TIINGO_API_KEY is missing")
 
-        url = f"{self.base_url}/tiingo/crypto/prices"
-
-        response = self.session.get(
-            url,
-            params={"tickers": ticker},
-            timeout=15
-        )
-
+        response = self.session.get(url, params=params, timeout=15)
         response.raise_for_status()
-
         data = response.json()
 
-        if not data:
-            raise ValueError("No crypto market data returned")
+        if isinstance(data, dict):
+            data = [data]
+        if not isinstance(data, list) or not data:
+            raise ValueError("No Tiingo market data returned")
+        if not isinstance(data[0], dict):
+            raise ValueError("Unexpected Tiingo market data format")
+        return data[0]
 
-        return data
+    def _normalize_quote(self, data, symbol, market):
+        bid = self.validate_price(data.get("bidPrice"))
+        ask = self.validate_price(data.get("askPrice"))
+        if ask < bid:
+            raise ValueError("Tiingo ask price cannot be lower than bid")
+
+        return {
+            "symbol": symbol.strip().upper(),
+            "market": market,
+            "bid": bid,
+            "ask": ask,
+            "timestamp": self._parse_timestamp(data.get("quoteTimestamp")),
+            "source": self.name,
+        }
+
+    def get_crypto_price(self, ticker):
+        if not isinstance(ticker, str) or not ticker.strip():
+            raise ValueError("Crypto ticker is required")
+        normalized = ticker.strip().lower()
+        data = self._request_quote(
+            f"{self.base_url}/tiingo/crypto/prices",
+            params={"tickers": normalized},
+        )
+        return self._normalize_quote(data, normalized, "CRYPTO")
 
     def get_forex_price(self, ticker):
-
-        if not self.api_key:
-            raise ValueError("TIINGO_API_KEY is missing")
-
-        ticker = ticker.strip().lower()
-
-        if not ticker:
+        if not isinstance(ticker, str) or not ticker.strip():
             raise ValueError("Forex ticker is required")
-
-        url = f"{self.base_url}/tiingo/fx/{ticker}/top"
-
-        response = self.session.get(
-            url,
-            timeout=15
+        normalized = ticker.strip().lower()
+        data = self._request_quote(
+            f"{self.base_url}/tiingo/fx/{normalized}/top"
         )
-
-        response.raise_for_status()
-
-        data = response.json()
-
-        if not data:
-            raise ValueError("No forex market data returned")
-
-        return data
+        return self._normalize_quote(data, normalized, "FOREX")
 
     def get_status(self):
-
         return {
             "provider": self.name,
             "configured": bool(self.api_key),
-            "timestamp": datetime.now(
-                timezone.utc
-            ).isoformat()
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
-        
