@@ -1,15 +1,9 @@
-
 """
 Central AI Brain
-Coordinates the specialized agents of the AI Autonomous Trading Desk.
+Coordinates the seven specialized agents of the AI Autonomous Trading Desk.
 
-Current version:
-- Collects market prices, research and signals.
-- Requests risk evaluation.
-- Produces structured trading decisions.
-- Does NOT execute orders.
-- DEMO analysis only for approved trade decisions.
-- REAL trading remains unavailable.
+The Brain performs analysis and risk checks, then prepares a DEMO paper-order
+request. It never submits orders to the execution ledger or a live broker.
 """
 
 from datetime import datetime, timezone
@@ -20,11 +14,12 @@ from agents.prices_agent import PricesAgent
 from agents.research_agent import ResearchAgent
 from agents.signals_agent import SignalsAgent
 from agents.sizing_agent import SizingAgent
+from agents.orders_agent import OrdersAgent
 from agents.reports_agent import ReportsAgent
+from trade_agent import TradeAgent
 
 
 class AIBrain:
-
     def __init__(
         self,
         prices_agent: Optional[PricesAgent] = None,
@@ -32,22 +27,21 @@ class AIBrain:
         signals_agent: Optional[SignalsAgent] = None,
         sizing_agent: Optional[SizingAgent] = None,
         reports_agent: Optional[ReportsAgent] = None,
+        orders_agent: Optional[OrdersAgent] = None,
+        trade_agent: Optional[TradeAgent] = None,
         execution_agent=None,
     ):
-
         self.name = "Central AI Brain"
-
         self.prices_agent = prices_agent or PricesAgent()
         self.research_agent = research_agent or ResearchAgent()
         self.signals_agent = signals_agent or SignalsAgent()
         self.sizing_agent = sizing_agent or SizingAgent()
+        self.orders_agent = orders_agent or OrdersAgent()
+        self.trade_agent = trade_agent or TradeAgent()
         self.reports_agent = reports_agent or ReportsAgent()
-
         self.execution_agent = execution_agent
 
         self.decisions = []
-
-        # No automatic order execution in this version.
         self.execution_enabled = False
         self.real_trading_enabled = False
 
@@ -57,17 +51,14 @@ class AIBrain:
         market: str,
         account_mode: str = "DEMO",
     ) -> dict:
-
         symbol = symbol.strip().upper()
         market = market.strip().upper()
         mode = account_mode.strip().upper()
 
         if not symbol:
             raise ValueError("Symbol is required.")
-
         if market not in ("CRYPTO", "FOREX"):
             raise ValueError("Unsupported market.")
-
         if mode not in ("DEMO", "REAL"):
             raise ValueError("Account mode must be DEMO or REAL.")
 
@@ -81,6 +72,7 @@ class AIBrain:
             "approved": False,
             "execution_enabled": False,
             "real_trading_enabled": False,
+            "order_request": None,
             "reasons": [],
         }
 
@@ -96,61 +88,38 @@ class AIBrain:
         signal = self.signals_agent.get_signal(symbol, market)
 
         if price is None:
-            result["reasons"].append(
-                "Market price is not available."
-            )
-
+            result["reasons"].append("Market price is not available.")
         if research is None:
-            result["reasons"].append(
-                "Research report is not available."
-            )
-
+            result["reasons"].append("Research report is not available.")
         if signal is None:
-            result["reasons"].append(
-                "Trading signal is not available."
-            )
+            result["reasons"].append("Trading signal is not available.")
 
         if result["reasons"]:
             self.decisions.append(result)
             return result
 
         if price.market != market or signal.market != market:
-            result["reasons"].append(
-                "Market information does not match."
-            )
+            result["reasons"].append("Market information does not match.")
             self.decisions.append(result)
             return result
-
         if research.market.upper() != market:
-            result["reasons"].append(
-                "Research market does not match."
-            )
+            result["reasons"].append("Research market does not match.")
             self.decisions.append(result)
             return result
-
         if signal.action == "HOLD":
-            result["reasons"].append(
-                "Signals Agent recommends HOLD."
-            )
+            result["reasons"].append("Signals Agent recommends HOLD.")
             self.decisions.append(result)
             return result
-
         if signal.action not in ("BUY", "SELL"):
-            result["reasons"].append(
-                "Unsupported signal action."
-            )
+            result["reasons"].append("Unsupported signal action.")
             self.decisions.append(result)
             return result
-
         if signal.confidence <= 0:
-            result["reasons"].append(
-                "Signal confidence is not sufficient."
-            )
+            result["reasons"].append("Signal confidence is not sufficient.")
             self.decisions.append(result)
             return result
 
         balance = Decimal("10000")
-
         if self.execution_agent is not None:
             balance = self.execution_agent.get_balance("DEMO")
             self.sizing_agent.open_positions = len(
@@ -172,14 +141,11 @@ class AIBrain:
             "confidence": signal.confidence,
             "entry_price": str(signal.entry_price),
             "stop_loss": (
-                str(signal.stop_loss)
-                if signal.stop_loss is not None
-                else None
+                str(signal.stop_loss) if signal.stop_loss is not None else None
             ),
             "take_profit": (
                 str(signal.take_profit)
-                if signal.take_profit is not None
-                else None
+                if signal.take_profit is not None else None
             ),
             "market_bid": str(price.bid),
             "market_ask": str(price.ask),
@@ -189,40 +155,71 @@ class AIBrain:
             "position_size": str(risk.position_size),
             "risk_amount": str(risk.risk_amount),
             "approved": risk.approved,
-            "reasons": [
-                signal.reason,
-                risk.reason,
-            ],
+            "reasons": [signal.reason, risk.reason],
         })
 
-        # Approval is analytical only.
-        # No order is sent to the Execution Agent.
+        # Orders Agent validates and prepares a paper request only.
+        # It does not call ExecutionAgent and cannot place live orders.
+        if risk.approved:
+            try:
+                request = self.orders_agent.prepare_order(result)
+                result["order_request"] = {
+                    "order_id": request.order_id,
+                    "symbol": request.symbol,
+                    "market": request.market,
+                    "side": request.side,
+                    "quantity": str(request.quantity),
+                    "reference_price": str(request.reference_price),
+                    "status": request.status,
+                }
+            except (TypeError, ValueError, PermissionError) as exc:
+                result["approved"] = False
+                result["reasons"].append(
+                    f"Orders Agent rejected the paper-order request: {exc}"
+                )
+
+        # Analytical approval and request preparation never execute an order.
         result["execution_enabled"] = False
-
         self.decisions.append(result)
-
         return result
 
     def get_decisions(self) -> list:
         return list(self.decisions)
 
     def get_latest_decision(self):
-        if not self.decisions:
-            return None
+        return self.decisions[-1] if self.decisions else None
 
-        return self.decisions[-1]
+    def get_agent_statuses(self) -> list[dict]:
+        """Return the seven specialist agents in stable dashboard order."""
+        return [
+            {"agent": self.prices_agent.name, "status": "Loaded"},
+            {"agent": self.research_agent.name, "status": "Loaded"},
+            {"agent": self.signals_agent.name, "status": "Loaded"},
+            {"agent": self.sizing_agent.name, "status": "Loaded"},
+            {
+                "agent": self.orders_agent.name,
+                "status": "Loaded · prepares paper requests only",
+            },
+            {
+                "agent": self.trade_agent.name,
+                "status": "Loaded · DEMO trade manager; no live trading",
+            },
+            {"agent": self.reports_agent.name, "status": "Loaded"},
+        ]
 
     def get_status(self) -> dict:
         return {
             "brain": self.name,
-            "version": "0.1.0",
+            "version": "0.2.0",
             "prices_agent": self.prices_agent.name,
             "research_agent": self.research_agent.name,
             "signals_agent": self.signals_agent.name,
             "sizing_agent": self.sizing_agent.name,
+            "orders_agent": self.orders_agent.name,
+            "trade_agent": self.trade_agent.name,
             "reports_agent": self.reports_agent.name,
             "execution_enabled": self.execution_enabled,
             "real_trading_enabled": self.real_trading_enabled,
             "total_decisions": len(self.decisions),
+            "total_order_requests": len(self.orders_agent.get_requests()),
         }
-        
