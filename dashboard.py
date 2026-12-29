@@ -13,6 +13,7 @@ import streamlit as st
 from core.ai_brain import AIBrain
 from execution_agent import ExecutionAgent
 from state_store import PaperStateStore
+from agents.reports_agent import ReportsAgent
 
 
 st.set_page_config(
@@ -36,6 +37,9 @@ if "execution_agent" not in st.session_state:
         )
     )
 
+if "reports_agent" not in st.session_state:
+    st.session_state.reports_agent = ReportsAgent()
+
 if "ai_brain" not in st.session_state:
     st.session_state.ai_brain = AIBrain(
         execution_agent=st.session_state.execution_agent
@@ -44,6 +48,7 @@ if "ai_brain" not in st.session_state:
 execution_agent = st.session_state.execution_agent
 execution_agent.state_store = st.session_state.paper_state_store
 ai_brain = st.session_state.ai_brain
+reports_agent = st.session_state.reports_agent
 
 st.title("AI Autonomous Trading Desk")
 st.caption("Unified monitoring dashboard · DEMO / paper trading only")
@@ -64,6 +69,7 @@ balance = execution_agent.get_balance("DEMO")
 positions = execution_agent.get_positions("DEMO")
 orders = execution_agent.get_orders("DEMO")
 realized_pnl = execution_agent.realized_pnl["DEMO"]
+report = reports_agent.generate_report(execution_agent, "DEMO")
 
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("DEMO balance", f"${balance:,.2f}")
@@ -120,6 +126,16 @@ if positions:
 else:
     st.info("No open DEMO positions in this app session.")
 
+st.subheader("Performance summary")
+perf1, perf2, perf3, perf4 = st.columns(4)
+perf1.metric("Closed orders", report["closed_orders"])
+perf2.metric("Winning orders", report["winning_orders"])
+perf3.metric("Losing orders", report["losing_orders"])
+perf4.metric("Win rate", (
+    f"{report['winning_orders'] / report['closed_orders'] * 100:.1f}%"
+    if report["closed_orders"] else "—"
+))
+
 st.subheader("Paper order history")
 if orders:
     st.dataframe(
@@ -151,6 +167,6 @@ else:
     st.info("No AI market analysis has been submitted in this session.")
 
 st.caption(
-    "Dashboard phase 1 is monitoring-only. Market-data integration and "
+    "Dashboard is monitoring-only. Market-data integration and "
     "controlled analysis workflows are separate development steps."
 )
