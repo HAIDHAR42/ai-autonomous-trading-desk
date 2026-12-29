@@ -92,7 +92,7 @@ class AIBrain:
             return result
 
         price = self.prices_agent.get_price(symbol, market)
-        research = self.research_agent.get_report(symbol)
+        research = self.research_agent.get_report(symbol, market)
         signal = self.signals_agent.get_signal(symbol)
 
         if price is None:
