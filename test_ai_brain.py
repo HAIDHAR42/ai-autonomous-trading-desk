@@ -7,7 +7,7 @@ from agents.research_agent import ResearchAgent
 from agents.signals_agent import SignalsAgent
 from agents.sizing_agent import SizingAgent
 from agents.reports_agent import ReportsAgent
-from agents.orders_agent import OrdersAgent
+from orders_agent import OrdersAgent
 from trade_agent import TradeAgent
 from execution_agent import ExecutionAgent
 
