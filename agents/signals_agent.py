@@ -107,16 +107,24 @@ class SignalsAgent:
 
         signal.validate()
 
-        self.signals[signal.symbol] = signal
+        key = f"{signal.market}:{signal.symbol}"
+self.signals[key] = signal
 
         return signal
 
     def get_signal(
-        self,
-        symbol: str
-    ) -> Optional[TradingSignal]:
+    self,
+    symbol: str,
+    market: str
+) -> Optional[TradingSignal]:
 
-        return self.signals.get(symbol.strip().upper())
+    key = f"{market.strip().upper()}:{symbol.strip().upper()}"
+    return self.signals.get(key)
+        
+        
+    
+
+        
 
     def get_all_signals(self) -> list[TradingSignal]:
 
