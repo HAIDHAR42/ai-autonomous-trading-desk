@@ -1,9 +1,8 @@
 """
 Initial read-only dashboard for the AI Autonomous Trading Desk.
 
-This interface displays the current in-process DEMO engine and AI Brain.
+This interface displays the DEMO engine, AI Brain, and reporting metrics.
 It does not fetch prices, generate signals, or place orders.
-The current execution engine is in-memory; its state resets when the app restarts.
 """
 
 from decimal import Decimal
@@ -73,9 +72,10 @@ report = reports_agent.generate_report(execution_agent, "DEMO")
 
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("DEMO balance", f"${balance:,.2f}")
-col2.metric("Open positions", len(positions))
-col3.metric("Paper orders", len(orders))
+col2.metric("Estimated equity", f"${Decimal(report['equity']):,.2f}")
+col3.metric("Open positions", len(positions))
 col4.metric("Realized P&L", f"${realized_pnl:,.2f}")
+st.caption("Equity excludes unrealized P&L until current market prices are available.")
 
 st.subheader("System status")
 left, right = st.columns(2)
