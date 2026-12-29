@@ -1,5 +1,5 @@
 
-name: Execution Agent Tests
+name: Trading Desk Agent Tests
 
 on:
   push:
@@ -21,6 +21,7 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Run execution agent tests
-        run: python -m unittest -v test_execution_agent
-        
+      - name: Run Execution and Reports Agent tests
+        run: |
+          python -m unittest -v test_execution_agent test_reports_agent
+          
