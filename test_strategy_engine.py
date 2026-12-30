@@ -1,7 +1,7 @@
 import unittest
 from decimal import Decimal
 
-from strategy_engine import AutonomousStrategy, atr, ema, normalize_candles, rsi
+from strategy_engine import AutonomousStrategy, atr, ema, market_structure, normalize_candles, rsi
 
 
 def rows_from_closes(closes, spread="1"):
@@ -62,6 +62,34 @@ class TestStrategyEngine(unittest.TestCase):
             self.assertGreater(result.stop_loss, result.entry_price)
             self.assertLess(result.take_profit, result.entry_price)
 
+    def test_market_structure_detects_higher_highs_higher_lows_and_bos(self):
+        highs = [11, 12, 15, 13, 12, 14, 17, 15, 14, 16, 19, 18]
+        lows =  [9, 10, 11, 9, 8, 10, 12, 11, 10, 12, 14, 13]
+        closes = [10, 11, 14, 10, 9, 13, 16, 12, 11, 15, 18, 18]
+        rows = []
+        for i, (high, low, close) in enumerate(zip(highs, lows, closes)):
+            rows.append({"date": f"2026-02-{i+1:02d}", "open": str(close),
+                         "high": str(high), "low": str(low),
+                         "close": str(close), "volume": "10"})
+        result = market_structure(normalize_candles(rows))
+        self.assertEqual(result["swing_high_pattern"], "HH")
+        self.assertEqual(result["swing_low_pattern"], "HL")
+        self.assertEqual(result["structure_bias"], "BULLISH")
+        self.assertTrue(result["bullish_bos"])
+        self.assertFalse(result["bearish_bos"])
+
+    def test_market_structure_reports_bullish_liquidity_sweep(self):
+        highs = [11, 12, 15, 13, 12, 14, 17, 15, 14, 16, 17, 16]
+        lows =  [9, 10, 11, 9, 8, 10, 12, 11, 10, 12, 14, 9]
+        closes = [10, 11, 14, 10, 9, 13, 16, 12, 11, 15, 16, 11]
+        rows = []
+        for i, (high, low, close) in enumerate(zip(highs, lows, closes)):
+            rows.append({"date": f"2026-03-{i+1:02d}", "open": str(close),
+                         "high": str(high), "low": str(low),
+                         "close": str(close), "volume": "10"})
+        result = market_structure(normalize_candles(rows))
+        self.assertTrue(result["bullish_liquidity_sweep"])
+        self.assertFalse(result["bearish_liquidity_sweep"])
 
 if __name__ == "__main__":
     unittest.main()
