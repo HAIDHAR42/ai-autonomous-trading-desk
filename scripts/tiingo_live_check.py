@@ -1,5 +1,9 @@
 import os
 import sys
+from pathlib import Path
+
+# Make the repository root importable when this script is run from scripts/.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from market_data import MarketDataProvider
 
