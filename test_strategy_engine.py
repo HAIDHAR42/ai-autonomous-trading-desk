@@ -51,8 +51,8 @@ class TestStrategyEngine(unittest.TestCase):
     def test_signal_levels_are_directionally_valid(self):
         # Unit-level directional assertions for a valid strategy result shape.
         result = AutonomousStrategy().analyze(
-            rows_from_closes(range(1, 230)),
-            rows_from_closes(range(1, 230)),
+            rows_from_closes(range(100, 330)),
+            rows_from_closes(range(100, 330)),
         )
         self.assertIn(result.action, ("BUY", "SELL", "HOLD"))
         if result.action == "BUY":
