@@ -24,7 +24,9 @@ def main():
             )
             print(
                 f"PASS {market} {symbol}: "
-                f"bid={quote['bid']} ask={quote['ask']} "
+                f"type={quote.get('price_type', 'BID_ASK')} "
+                f"bid={quote.get('bid')} ask={quote.get('ask')} "
+                f"last={quote.get('last_price')} "
                 f"timestamp={quote['timestamp'].isoformat()}"
             )
         except Exception as exc:
