@@ -147,8 +147,12 @@ class AIBrain:
                 str(signal.take_profit)
                 if signal.take_profit is not None else None
             ),
-            "market_bid": str(price.bid),
-            "market_ask": str(price.ask),
+            "market_bid": str(price.bid) if price.bid is not None else None,
+            "market_ask": str(price.ask) if price.ask is not None else None,
+            "market_last_price": (
+                str(price.last_price) if price.last_price is not None else None
+            ),
+            "market_price_type": price.price_type,
             "research_trend": research.trend,
             "research_sentiment": research.sentiment,
             "risk_approved": risk.approved,
