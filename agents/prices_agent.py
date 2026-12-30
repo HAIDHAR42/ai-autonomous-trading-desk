@@ -14,10 +14,12 @@ from typing import Optional
 class MarketPrice:
     symbol: str
     market: str
-    bid: Decimal
-    ask: Decimal
+    bid: Optional[Decimal]
+    ask: Optional[Decimal]
     timestamp: datetime
     source: str
+    last_price: Optional[Decimal] = None
+    price_type: str = "BID_ASK"
 
     def validate(self) -> bool:
         if self.market not in ("CRYPTO", "FOREX"):
@@ -29,14 +31,22 @@ class MarketPrice:
         if not self.source or not self.source.strip():
             raise ValueError("Price source is required")
 
-        if not self.bid.is_finite() or not self.ask.is_finite():
-            raise ValueError("Prices must be finite")
-
-        if self.bid <= 0 or self.ask <= 0:
-            raise ValueError("Prices must be positive")
-
-        if self.ask < self.bid:
-            raise ValueError("Ask cannot be lower than bid")
+        if self.price_type == "LAST_PRICE":
+            if self.last_price is None or not self.last_price.is_finite() or self.last_price <= 0:
+                raise ValueError("Last price must be positive and finite")
+            if self.bid is not None or self.ask is not None:
+                raise ValueError("Last-price records must not contain bid/ask")
+        elif self.price_type == "BID_ASK":
+            if self.bid is None or self.ask is None:
+                raise ValueError("Bid and ask are required")
+            if not self.bid.is_finite() or not self.ask.is_finite():
+                raise ValueError("Prices must be finite")
+            if self.bid <= 0 or self.ask <= 0:
+                raise ValueError("Prices must be positive")
+            if self.ask < self.bid:
+                raise ValueError("Ask cannot be lower than bid")
+        else:
+            raise ValueError("Unsupported price type")
 
         if not isinstance(self.timestamp, datetime):
             raise ValueError("Invalid timestamp")
@@ -47,8 +57,16 @@ class MarketPrice:
         return True
 
     @property
-    def spread(self) -> Decimal:
+    def spread(self) -> Optional[Decimal]:
+        if self.price_type != "BID_ASK":
+            return None
         return self.ask - self.bid
+
+    @property
+    def reference_price(self) -> Decimal:
+        if self.price_type == "LAST_PRICE":
+            return self.last_price
+        return (self.bid + self.ask) / Decimal("2")
 
 
 class PricesAgent:
@@ -62,9 +80,11 @@ class PricesAgent:
         symbol: str,
         market: str,
         bid: Decimal,
-        ask: Decimal,
-        source: str,
+        ask: Optional[Decimal] = None,
+        source: str = "",
         timestamp: Optional[datetime] = None,
+        last_price: Optional[Decimal] = None,
+        price_type: str = "BID_ASK",
     ) -> MarketPrice:
 
         if not isinstance(symbol, str):
@@ -77,8 +97,9 @@ class PricesAgent:
             raise ValueError("Source must be a string")
 
         try:
-            bid_value = Decimal(str(bid))
-            ask_value = Decimal(str(ask))
+            bid_value = Decimal(str(bid)) if bid is not None else None
+            ask_value = Decimal(str(ask)) if ask is not None else None
+            last_value = Decimal(str(last_price)) if last_price is not None else None
         except (InvalidOperation, ValueError):
             raise ValueError("Invalid price format")
 
@@ -89,6 +110,8 @@ class PricesAgent:
             ask=ask_value,
             timestamp=timestamp or datetime.now(timezone.utc),
             source=source.strip(),
+            last_price=last_value,
+            price_type=price_type.strip().upper(),
         )
 
         price.validate()
