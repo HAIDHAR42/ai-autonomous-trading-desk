@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from execution_agent import ExecutionAgent, Order, Position
+from orders_agent import OrderRequest
 
 
 class PaperStateStore:
@@ -21,7 +22,12 @@ class PaperStateStore:
     def __init__(self, path=".data/paper_trading_state.json"):
         self.path = Path(path)
 
-    def save(self, execution_agent: ExecutionAgent) -> None:
+    def save(
+        self,
+        execution_agent: ExecutionAgent,
+        ai_brain=None,
+        orders_agent=None,
+    ) -> None:
         positions = [
             {
                 "symbol": p.symbol,
@@ -59,6 +65,26 @@ class PaperStateStore:
             "realized_pnl": str(execution_agent.realized_pnl["DEMO"]),
             "positions": positions,
             "orders": orders,
+            "ai_decisions": ai_brain.get_decisions() if ai_brain is not None else [],
+            "order_requests": [
+                {
+                    "order_id": r.order_id,
+                    "symbol": r.symbol,
+                    "market": r.market,
+                    "side": r.side,
+                    "quantity": str(r.quantity),
+                    "order_type": r.order_type,
+                    "reference_price": str(r.reference_price),
+                    "stop_loss": str(r.stop_loss) if r.stop_loss is not None else None,
+                    "take_profit": str(r.take_profit) if r.take_profit is not None else None,
+                    "account_mode": "DEMO",
+                    "status": r.status,
+                    "created_at": r.created_at.isoformat(),
+                    "source": r.source,
+                    "message": r.message,
+                }
+                for r in (orders_agent.get_requests() if orders_agent is not None else [])
+            ],
         }
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -74,7 +100,12 @@ class PaperStateStore:
             if temporary.exists():
                 temporary.unlink()
 
-    def load(self, execution_agent: ExecutionAgent) -> bool:
+    def load(
+        self,
+        execution_agent: ExecutionAgent,
+        ai_brain=None,
+        orders_agent=None,
+    ) -> bool:
         if not self.path.exists():
             return False
 
@@ -152,10 +183,64 @@ class PaperStateStore:
                 raise ValueError("Invalid saved DEMO order.")
             restored_orders.append(order)
 
+        restored_requests = []
+        for item in payload.get("order_requests", []):
+            if item.get("account_mode") != "DEMO":
+                raise ValueError("Non-DEMO request found in paper state.")
+            request = OrderRequest(
+                order_id=item["order_id"],
+                symbol=item["symbol"],
+                market=item["market"],
+                side=item["side"],
+                quantity=Decimal(item["quantity"]),
+                order_type=item["order_type"],
+                reference_price=Decimal(item["reference_price"]),
+                stop_loss=Decimal(item["stop_loss"]) if item.get("stop_loss") is not None else None,
+                take_profit=Decimal(item["take_profit"]) if item.get("take_profit") is not None else None,
+                account_mode="DEMO",
+                status=item["status"],
+                created_at=datetime.fromisoformat(item["created_at"]),
+                source=item.get("source", "CENTRAL_AI_BRAIN"),
+                message=item.get("message", ""),
+            )
+            if (
+                request.market not in ("CRYPTO", "FOREX")
+                or request.side not in ("LONG", "SHORT")
+                or request.quantity <= 0
+                or request.reference_price <= 0
+                or not request.quantity.is_finite()
+                or not request.reference_price.is_finite()
+                or request.status not in ("READY_FOR_DEMO_REVIEW", "CANCELLED")
+            ):
+                raise ValueError("Invalid saved DEMO order request.")
+            restored_requests.append(request)
+
+        restored_decisions = payload.get("ai_decisions", [])
+        if not isinstance(restored_decisions, list) or not all(
+            isinstance(item, dict) for item in restored_decisions
+        ):
+            raise ValueError("Invalid saved AI decision history.")
+
         # Apply state only after the complete file has passed validation.
         execution_agent.balances["DEMO"] = balance
         execution_agent.realized_pnl["DEMO"] = realized_pnl
         execution_agent.positions["DEMO"] = restored_positions
         execution_agent.orders["DEMO"] = restored_orders
         execution_agent.real_trading_enabled = False
+        if ai_brain is not None:
+            ai_brain.decisions = restored_decisions
+        if orders_agent is not None:
+            orders_agent.requests = restored_requests
+            orders_agent._decision_keys = {
+                "|".join((
+                    str(item.get("symbol", "")),
+                    str(item.get("market", "")),
+                    str(item.get("decision", "")),
+                    str(item.get("timestamp", "")),
+                    str(item.get("entry_price", "")),
+                    str(item.get("position_size", "")),
+                ))
+                for item in restored_decisions
+                if item.get("decision") in ("BUY", "SELL")
+            }
         return True
