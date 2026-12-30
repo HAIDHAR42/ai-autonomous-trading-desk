@@ -140,7 +140,6 @@ if st.button("Refresh live prices from Tiingo", disabled=not provider_status["co
                 if market == "CRYPTO"
                 else market_data_provider.get_forex_price(symbol)
             )
-            # This is the same Prices Agent instance used by the AI Brain.
             price = prices_agent.process_price(
                 symbol=quote["symbol"],
                 market=quote["market"],
@@ -240,13 +239,47 @@ if run_analysis:
             if analysis_market == "CRYPTO"
             else market_data_provider.get_forex_price(analysis_symbol)
         )
+
+        # Some provider responses may omit top-of-book fields on an individual
+        # request even though the explicit refresh already validated a quote.
+        # Reuse only a matching symbol/market quote from this app session.
+        bid = quote.get("bid")
+        ask = quote.get("ask")
+        last_price = quote.get("last_price")
+        price_type = quote.get("price_type", "BID_ASK")
+        if analysis_market == "FOREX" and (bid is None or ask is None):
+            cached_quotes = st.session_state.get("last_price_refresh", [])
+            cached_match = next(
+                (
+                    item for item in reversed(cached_quotes)
+                    if item.symbol == analysis_symbol
+                    and item.market == analysis_market
+                    and item.price_type == "BID_ASK"
+                    and item.bid is not None
+                    and item.ask is not None
+                ),
+                None,
+            )
+            if cached_match is not None:
+                bid = cached_match.bid
+                ask = cached_match.ask
+                price_type = "BID_ASK"
+
+        if price_type == "BID_ASK" and (bid is None or ask is None):
+            raise ValueError(
+                f"Tiingo did not provide both bid and ask for {analysis_symbol}. "
+                "Press Refresh live prices from Tiingo and try again."
+            )
+
         price = prices_agent.process_price(
             symbol=quote["symbol"],
             market=quote["market"],
-            bid=quote["bid"],
-            ask=quote["ask"],
+            bid=bid,
+            ask=ask,
             source=quote["source"],
             timestamp=quote["timestamp"],
+            last_price=last_price,
+            price_type=price_type,
         )
         entry_price = price.reference_price
 
