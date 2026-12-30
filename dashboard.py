@@ -78,6 +78,16 @@ if "ai_brain" not in st.session_state:
         execution_agent=st.session_state.execution_agent,
     )
 
+# Restore AI decision history and prepared DEMO requests after agent creation.
+if "extended_paper_state_restored" not in st.session_state:
+    st.session_state.extended_paper_state_restored = (
+        st.session_state.paper_state_store.load(
+            st.session_state.execution_agent,
+            ai_brain=st.session_state.ai_brain,
+            orders_agent=st.session_state.orders_agent,
+        )
+    )
+
 if "tiingo_history_provider" not in st.session_state:
     st.session_state.tiingo_history_provider = TiingoHistoryProvider(
         api_key=st.session_state.market_data_provider.api_key
@@ -165,6 +175,11 @@ if st.button(
             autonomous_symbol, autonomous_market
         )
         st.session_state.last_autonomous_result = result
+        st.session_state.paper_state_store.save(
+            execution_agent,
+            ai_brain=ai_brain,
+            orders_agent=st.session_state.orders_agent,
+        )
         st.success("Autonomous technical analysis completed.")
     except Exception as exc:
         st.session_state.last_autonomous_error = str(exc)
@@ -413,6 +428,11 @@ if run_analysis:
             analysis_symbol, analysis_market, account_mode="DEMO"
         )
         st.session_state.last_analysis_result = decision
+        st.session_state.paper_state_store.save(
+            execution_agent,
+            ai_brain=ai_brain,
+            orders_agent=st.session_state.orders_agent,
+        )
         st.success("Seven-agent DEMO analysis completed.")
         st.json(decision)
         if decision.get("order_request"):
@@ -500,6 +520,11 @@ if requests:
                     type="secondary",
                 ):
                     if st.session_state.orders_agent.cancel_request(request.order_id):
+                        st.session_state.paper_state_store.save(
+                            execution_agent,
+                            ai_brain=ai_brain,
+                            orders_agent=st.session_state.orders_agent,
+                        )
                         st.success("DEMO request cancelled.")
                         st.rerun()
                     else:
