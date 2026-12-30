@@ -62,8 +62,16 @@ class MarketDataProvider:
         if not isinstance(data[0], dict):
             raise ValueError("Unexpected Tiingo market data format")
         quote = data[0].get("topOfBookData", data[0])
+        if isinstance(quote, list):
+            if not quote or not isinstance(quote[0], dict):
+                raise ValueError("Unexpected Tiingo quote data format")
+            quote = quote[0]
         if not isinstance(quote, dict):
-            raise ValueError("Unexpected Tiingo quote data format")
+            shape = (
+                f"top-level keys={sorted(data[0].keys())}; "
+                f"topOfBookData type={type(quote).__name__}"
+            )
+            raise ValueError(f"Unexpected Tiingo quote data format ({shape})")
         return quote
 
     def _normalize_quote(self, data, symbol, market):
