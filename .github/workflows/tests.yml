@@ -38,4 +38,5 @@ jobs:
             test_ai_brain \
             test_state_store \
             test_strategy_engine \
-            test_tiingo_history
+            test_tiingo_history \
+            test_autonomous_runner
