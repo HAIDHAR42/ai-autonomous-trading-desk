@@ -1,0 +1,41 @@
+import os
+import sys
+
+from market_data import MarketDataProvider
+
+
+def main():
+    if not os.getenv("TIINGO_API_KEY"):
+        raise SystemExit("FAIL: TIINGO_API_KEY secret is missing")
+
+    provider = MarketDataProvider()
+    checks = (("FOREX", "EURUSD"), ("CRYPTO", "BTCUSD"))
+    failures = []
+    for market, symbol in checks:
+        try:
+            quote = (
+                provider.get_forex_price(symbol)
+                if market == "FOREX"
+                else provider.get_crypto_price(symbol)
+            )
+            print(
+                f"PASS {market} {symbol}: "
+                f"bid={quote['bid']} ask={quote['ask']} "
+                f"timestamp={quote['timestamp'].isoformat()}"
+            )
+        except Exception as exc:
+            # Do not print request headers, URLs with credentials, or secrets.
+            message = str(exc)
+            if "401" in message or "403" in message:
+                message = "Tiingo rejected the request (HTTP authentication/permission error)."
+            failures.append(f"{market} {symbol}: {message}")
+
+    if failures:
+        for failure in failures:
+            print(f"FAIL {failure}")
+        raise SystemExit(1)
+    print("SUCCESS: Tiingo live Forex and Crypto quote checks passed.")
+
+
+if __name__ == "__main__":
+    main()
