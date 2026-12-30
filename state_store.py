@@ -352,4 +352,12 @@ class PaperStateStore:
                 for item in restored_decisions
                 if item.get("decision") in ("BUY", "SELL")
             }
+
+        # Migrate a valid local-only state to Supabase on first configured run,
+        # and refresh the local recovery copy from the validated remote payload.
+        if self.remote_enabled:
+            try:
+                self._save_remote_payload(payload)
+            except Exception as exc:
+                self.remote_error = f"{type(exc).__name__}: {exc}"
         return True
