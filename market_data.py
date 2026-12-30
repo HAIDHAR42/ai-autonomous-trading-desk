@@ -94,10 +94,26 @@ class MarketDataProvider:
             raise ValueError("Crypto ticker is required")
         normalized = ticker.strip().lower()
         data = self._request_quote(
-            f"{self.base_url}/tiingo/crypto/top",
+            f"{self.base_url}/tiingo/crypto/prices",
             params={"tickers": normalized},
         )
-        return self._normalize_quote(data, normalized, "CRYPTO")
+        price_data = data.get("priceData")
+        if isinstance(price_data, list):
+            price_data = price_data[-1] if price_data else None
+        if not isinstance(price_data, dict):
+            raise ValueError("Tiingo Crypto prices response has no priceData")
+        last_price = self.validate_price(price_data.get("close"))
+        timestamp = self._parse_timestamp(price_data.get("date"))
+        return {
+            "symbol": normalized.upper(),
+            "market": "CRYPTO",
+            "bid": None,
+            "ask": None,
+            "last_price": last_price,
+            "price_type": "LAST_PRICE",
+            "timestamp": timestamp,
+            "source": self.name,
+        }
 
     def get_forex_price(self, ticker):
         if not isinstance(ticker, str) or not ticker.strip():
