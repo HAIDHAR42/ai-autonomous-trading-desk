@@ -92,7 +92,7 @@ class PaperStateStore:
 
         try:
             with temporary.open("w", encoding="utf-8") as handle:
-                json.dump(payload, handle, indent=2)
+                json.dump(payload, handle, indent=2, default=str)
                 handle.flush()
                 os.fsync(handle.fileno())
             os.replace(temporary, self.path)
