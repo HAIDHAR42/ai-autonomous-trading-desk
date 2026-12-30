@@ -461,6 +461,8 @@ if requests:
                 "Side": request.side,
                 "Quantity": str(request.quantity),
                 "Reference price": str(request.reference_price),
+                "Stop-loss": str(request.stop_loss) if request.stop_loss is not None else "—",
+                "Take-profit": str(request.take_profit) if request.take_profit is not None else "—",
                 "Status": request.status,
             }
             for request in reversed(requests)
@@ -468,6 +470,42 @@ if requests:
         use_container_width=True,
         hide_index=True,
     )
+
+    pending_requests = [
+        request for request in reversed(requests)
+        if request.status == "READY_FOR_DEMO_REVIEW"
+    ]
+    st.markdown("**Pending DEMO request review**")
+    if pending_requests:
+        for request in pending_requests:
+            with st.expander(
+                f"{request.symbol} · {request.side} · {request.order_id[:8]}",
+                expanded=True,
+            ):
+                st.write(f"Quantity: {request.quantity}")
+                st.write(f"Reference price: {request.reference_price}")
+                st.write(
+                    f"Stop-loss: {request.stop_loss if request.stop_loss is not None else '—'}"
+                )
+                st.write(
+                    f"Take-profit: {request.take_profit if request.take_profit is not None else '—'}"
+                )
+                st.caption(
+                    "This is a prepared paper request only. It has not been "
+                    "executed; real trading is disabled."
+                )
+                if st.button(
+                    "Cancel this DEMO request",
+                    key=f"cancel_demo_request_{request.order_id}",
+                    type="secondary",
+                ):
+                    if st.session_state.orders_agent.cancel_request(request.order_id):
+                        st.success("DEMO request cancelled.")
+                        st.rerun()
+                    else:
+                        st.warning("This request is no longer pending.")
+    else:
+        st.info("There are no pending DEMO requests.")
 else:
     st.info("No paper-order requests have been prepared.")
 
