@@ -11,11 +11,13 @@ class TestMarketDataProvider(unittest.TestCase):
         self.provider = MarketDataProvider(api_key="test_key")
         self.quote = {
             "ticker": "btcusd",
-            "topOfBookData": {
-                "quoteTimestamp": "2026-12-29T10:00:00+00:00",
-                "bidPrice": 90000.1,
-                "askPrice": 90001.2,
-                "midPrice": 90000.65,
+            "priceData": {
+                "date": "2026-12-29T10:00:00+00:00",
+                "close": 90000.65,
+                "open": 89900.0,
+                "high": 90100.0,
+                "low": 89800.0,
+                "volume": 1.0,
             },
         }
 
@@ -51,15 +53,17 @@ class TestMarketDataProvider(unittest.TestCase):
         result = self.provider.get_crypto_price("BTCUSD")
         self.assertEqual(result["symbol"], "BTCUSD")
         self.assertEqual(result["market"], "CRYPTO")
-        self.assertEqual(result["bid"], Decimal("90000.1"))
-        self.assertEqual(result["ask"], Decimal("90001.2"))
+        self.assertIsNone(result["bid"])
+        self.assertIsNone(result["ask"])
+        self.assertEqual(result["last_price"], Decimal("90000.65"))
+        self.assertEqual(result["price_type"], "LAST_PRICE")
         self.assertEqual(result["timestamp"], datetime(
             2026, 12, 29, 10, 0, tzinfo=timezone.utc
         ))
         self.assertEqual(result["source"], "Tiingo Market Data Provider")
         self.provider.session.get.assert_called_once()
         self.assertIn(
-            "/tiingo/crypto/top",
+            "/tiingo/crypto/prices",
             self.provider.session.get.call_args[0][0]
         )
         self.assertEqual(
