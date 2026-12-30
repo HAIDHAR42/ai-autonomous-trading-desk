@@ -61,7 +61,10 @@ class MarketDataProvider:
             raise ValueError("No Tiingo market data returned")
         if not isinstance(data[0], dict):
             raise ValueError("Unexpected Tiingo market data format")
-        return data[0]
+        quote = data[0].get("topOfBookData", data[0])
+        if not isinstance(quote, dict):
+            raise ValueError("Unexpected Tiingo quote data format")
+        return quote
 
     def _normalize_quote(self, data, symbol, market):
         bid = self.validate_price(data.get("bidPrice"))
@@ -83,7 +86,7 @@ class MarketDataProvider:
             raise ValueError("Crypto ticker is required")
         normalized = ticker.strip().lower()
         data = self._request_quote(
-            f"{self.base_url}/tiingo/crypto/prices",
+            f"{self.base_url}/tiingo/crypto/top",
             params={"tickers": normalized},
         )
         return self._normalize_quote(data, normalized, "CRYPTO")
