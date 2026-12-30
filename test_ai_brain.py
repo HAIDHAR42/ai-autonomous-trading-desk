@@ -108,5 +108,32 @@ class TestAIBrain(unittest.TestCase):
         self.assertTrue(any("Orders Agent rejected" in reason for reason in result["reasons"]))
 
 
+    def test_forex_buy_signal_prepares_demo_paper_order_without_execution(self):
+        self.prices.process_price(
+            "EURUSD", "FOREX", Decimal("1.06088"), Decimal("1.06093"), "TEST",
+        )
+        self.research.analyze(
+            "EURUSD", "FOREX", trend="BULLISH", sentiment="POSITIVE",
+        )
+        self.signals.generate_signal(
+            "EURUSD", "FOREX", "BUY", Decimal("1.060905"),
+            stop_loss=Decimal("1.059905"),
+            take_profit=Decimal("1.062905"),
+            confidence=70,
+            reason="Regression test: operator-provided DEMO BUY",
+        )
+
+        result = self.brain.analyze_market("EURUSD", "FOREX", "DEMO")
+
+        self.assertEqual(result["decision"], "BUY")
+        self.assertTrue(result["approved"])
+        self.assertTrue(result["risk_approved"])
+        self.assertIsNotNone(result["order_request"])
+        self.assertFalse(result["execution_enabled"])
+        self.assertFalse(result["real_trading_enabled"])
+        self.assertEqual(len(self.orders.get_requests()), 1)
+        self.assertEqual(self.execution.get_orders("DEMO"), [])
+
+
 if __name__ == "__main__":
     unittest.main()
