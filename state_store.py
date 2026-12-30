@@ -8,6 +8,8 @@ Writes use a temporary file and atomic replace to reduce partial-write risk.
 
 import json
 import os
+
+import requests
 from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
@@ -19,8 +21,81 @@ from orders_agent import OrderRequest
 class PaperStateStore:
     VERSION = 1
 
-    def __init__(self, path=".data/paper_trading_state.json"):
+    def __init__(
+        self,
+        path=".data/paper_trading_state.json",
+        supabase_url=None,
+        supabase_service_role_key=None,
+    ):
         self.path = Path(path)
+        self.supabase_url = (supabase_url or os.getenv("SUPABASE_URL", "")).rstrip("/")
+        self.supabase_service_role_key = (
+            supabase_service_role_key
+            or os.getenv("SUPABASE_SERVICE_ROLE_KEY", "")
+        )
+        # Streamlit Community Cloud secrets are not guaranteed to be exported
+        # as environment variables, so read them server-side as a fallback.
+        try:
+            import streamlit as st
+            self.supabase_url = (
+                self.supabase_url or str(st.secrets.get("SUPABASE_URL", "")).strip()
+            ).rstrip("/")
+            self.supabase_service_role_key = (
+                self.supabase_service_role_key
+                or str(st.secrets.get("SUPABASE_SERVICE_ROLE_KEY", "")).strip()
+            )
+        except Exception:
+            pass
+        self.remote_enabled = bool(
+            self.supabase_url and self.supabase_service_role_key
+        )
+        self.remote_error = None
+        self.remote_last_success = None
+
+    def _remote_headers(self):
+        return {
+            "apikey": self.supabase_service_role_key,
+            "Authorization": f"Bearer {self.supabase_service_role_key}",
+            "Content-Type": "application/json",
+        }
+
+    def _load_remote_payload(self):
+        if not self.remote_enabled:
+            return None
+        response = requests.get(
+            f"{self.supabase_url}/rest/v1/paper_trading_state",
+            params={"id": "eq.demo", "select": "payload"},
+            headers=self._remote_headers(),
+            timeout=12,
+        )
+        response.raise_for_status()
+        rows = response.json()
+        if not rows:
+            self.remote_error = None
+            return None
+        payload = rows[0].get("payload")
+        if not isinstance(payload, dict):
+            raise ValueError("Supabase returned an invalid DEMO state payload.")
+        self.remote_error = None
+        self.remote_last_success = "load"
+        return payload
+
+    def _save_remote_payload(self, payload):
+        if not self.remote_enabled:
+            return
+        response = requests.post(
+            f"{self.supabase_url}/rest/v1/paper_trading_state",
+            params={"on_conflict": "id"},
+            headers={
+                **self._remote_headers(),
+                "Prefer": "resolution=merge-duplicates,return=minimal",
+            },
+            json={"id": "demo", "payload": payload},
+            timeout=12,
+        )
+        response.raise_for_status()
+        self.remote_error = None
+        self.remote_last_success = "save"
 
     def save(
         self,
@@ -112,17 +187,39 @@ class PaperStateStore:
             if temporary.exists():
                 temporary.unlink()
 
+        # Keep a durable Supabase copy in addition to the local recovery copy.
+        # Only the DEMO payload above is uploaded; REAL balances are excluded.
+        if self.remote_enabled:
+            try:
+                self._save_remote_payload(payload)
+            except Exception as exc:
+                self.remote_error = f"{type(exc).__name__}: {exc}"
+
     def load(
         self,
         execution_agent: ExecutionAgent,
         ai_brain=None,
         orders_agent=None,
     ) -> bool:
-        if not self.path.exists():
+        payload = None
+        if self.remote_enabled:
+            try:
+                payload = self._load_remote_payload()
+            except Exception as exc:
+                self.remote_error = f"{type(exc).__name__}: {exc}"
+
+        # Supabase is authoritative when configured and a row exists.
+        # A local copy remains a recovery fallback if the remote is unavailable.
+        if payload is not None:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            with self.path.open("w", encoding="utf-8") as handle:
+                json.dump(payload, handle, indent=2, default=str)
+        elif not self.path.exists():
             return False
 
-        with self.path.open("r", encoding="utf-8") as handle:
-            payload = json.load(handle)
+        if payload is None:
+            with self.path.open("r", encoding="utf-8") as handle:
+                payload = json.load(handle)
 
         if payload.get("version") != self.VERSION:
             raise ValueError("Unsupported paper state file version.")
