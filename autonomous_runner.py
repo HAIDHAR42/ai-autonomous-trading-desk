@@ -105,7 +105,7 @@ class AutonomousRunner:
                     str(proposal.take_profit)
                     if proposal.take_profit is not None else None
                 ),
-                "diagnostics": proposal.diagnostics,
+                "diagnostics": getattr(proposal, "diagnostics", {}),
             },
             "brain_decision": decision,
             "execution_enabled": False,
