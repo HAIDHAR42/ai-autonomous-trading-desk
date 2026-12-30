@@ -58,6 +58,17 @@ class PaperStateStore:
             for o in execution_agent.get_orders("DEMO")
         ]
 
+        # Ledger-only autosaves must preserve extended dashboard history.
+        previous = {}
+        if (ai_brain is None or orders_agent is None) and self.path.exists():
+            try:
+                with self.path.open("r", encoding="utf-8") as handle:
+                    candidate = json.load(handle)
+                if candidate.get("version") == self.VERSION and candidate.get("account_mode") == "DEMO":
+                    previous = candidate
+            except (OSError, json.JSONDecodeError, AttributeError):
+                previous = {}
+
         payload = {
             "version": self.VERSION,
             "account_mode": "DEMO",
@@ -65,8 +76,8 @@ class PaperStateStore:
             "realized_pnl": str(execution_agent.realized_pnl["DEMO"]),
             "positions": positions,
             "orders": orders,
-            "ai_decisions": ai_brain.get_decisions() if ai_brain is not None else [],
-            "order_requests": [
+            "ai_decisions": ai_brain.get_decisions() if ai_brain is not None else previous.get("ai_decisions", []),
+            "order_requests": ([
                 {
                     "order_id": r.order_id,
                     "symbol": r.symbol,
@@ -83,8 +94,9 @@ class PaperStateStore:
                     "source": r.source,
                     "message": r.message,
                 }
-                for r in (orders_agent.get_requests() if orders_agent is not None else [])
-            ],
+                for r in orders_agent.get_requests()
+                ] if orders_agent is not None else previous.get("order_requests", [])
+            ),
         }
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
