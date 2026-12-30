@@ -6,8 +6,6 @@ then routes its proposal through the existing AI Brain and risk controls.
 It only prepares DEMO paper-order requests; it never executes orders.
 """
 
-from decimal import Decimal
-
 from strategy_engine import AutonomousStrategy
 
 
@@ -107,6 +105,7 @@ class AutonomousRunner:
                     str(proposal.take_profit)
                     if proposal.take_profit is not None else None
                 ),
+                "diagnostics": proposal.diagnostics,
             },
             "brain_decision": decision,
             "execution_enabled": False,
