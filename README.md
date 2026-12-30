@@ -71,7 +71,29 @@ Do not paste the API key into chat or commit it to GitHub. The deployed app need
 
 ## DEMO State Persistence
 
-The current paper ledger is stored locally under `.data/`, which is excluded from Git. Streamlit Community Cloud may restart or replace its local filesystem, so this JSON file is not guaranteed to persist across redeployments or instance changes. Treat the dashboard as a monitoring and testing environment until durable external storage is added and tested.
+The DEMO paper ledger supports durable Supabase storage through the existing
+`public.paper_trading_state` table. The app uses the fixed row ID `demo` and
+stores the complete DEMO-only ledger in the table's `payload` JSONB column.
+REAL balances and REAL orders are never included.
+
+Add these two values to the Streamlit app's **Settings → Secrets** (not to the
+GitHub repository and not to chat):
+
+```toml
+SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co"
+SUPABASE_SERVICE_ROLE_KEY = "YOUR_SUPABASE_SERVICE_ROLE_KEY"
+```
+
+Use the Supabase project URL and the service-role key from the Supabase project
+API settings. Keep the service-role key private: it bypasses Row Level Security
+and must only be stored in the server-side Streamlit Secrets. The app also
+accepts the same names as server environment variables.
+
+When both secrets are present, the dashboard restores the DEMO state from
+Supabase and upserts it after paper-ledger changes and AI analysis. A local
+`.data/` JSON copy remains as a recovery fallback if Supabase is temporarily
+unavailable. If the dashboard reports that Supabase is unavailable, do not
+assume a recent change is durably saved until the connection is restored.
 
 ## Tests
 
