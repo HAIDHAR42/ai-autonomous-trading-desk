@@ -144,10 +144,12 @@ if st.button("Refresh live prices from Tiingo", disabled=not provider_status["co
             price = prices_agent.process_price(
                 symbol=quote["symbol"],
                 market=quote["market"],
-                bid=quote["bid"],
-                ask=quote["ask"],
+                bid=quote.get("bid"),
+                ask=quote.get("ask"),
                 source=quote["source"],
                 timestamp=quote["timestamp"],
+                last_price=quote.get("last_price"),
+                price_type=quote.get("price_type", "BID_ASK"),
             )
             successful.append(price)
         except Exception as exc:
@@ -162,9 +164,11 @@ if "last_price_refresh" in st.session_state:
                 {
                     "Symbol": p.symbol,
                     "Market": p.market,
-                    "Bid": str(p.bid),
-                    "Ask": str(p.ask),
-                    "Spread": str(p.spread),
+                    "Price type": p.price_type,
+                    "Bid": str(p.bid) if p.bid is not None else "—",
+                    "Ask": str(p.ask) if p.ask is not None else "—",
+                    "Last price": str(p.last_price) if p.last_price is not None else "—",
+                    "Spread": str(p.spread) if p.spread is not None else "—",
                     "Quote time (UTC)": p.timestamp.isoformat(),
                     "Source": p.source,
                 }
@@ -244,7 +248,7 @@ if run_analysis:
             source=quote["source"],
             timestamp=quote["timestamp"],
         )
-        entry_price = (price.bid + price.ask) / Decimal("2")
+        entry_price = price.reference_price
 
         stop_loss = (
             Decimal(stop_loss_text.strip())
