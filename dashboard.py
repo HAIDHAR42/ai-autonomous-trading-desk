@@ -111,15 +111,33 @@ st.title("AI Autonomous Trading Desk")
 st.caption("Unified monitoring dashboard · DEMO / paper trading only")
 
 if st.session_state.paper_state_restored:
-    st.success("Previous DEMO paper-trading state restored from local storage.")
+    if st.session_state.paper_state_store.remote_enabled:
+        st.success("Previous DEMO paper-trading state restored from Supabase.")
+    else:
+        st.success("Previous DEMO paper-trading state restored from local storage.")
 else:
     st.info("No saved DEMO state found. A fresh paper account is active.")
 
-st.warning(
-    "DEMO state is saved locally on this machine. If the hosting platform "
-    "uses temporary storage, data may still be lost when the app is redeployed. "
-    "No real orders are sent."
-)
+if st.session_state.paper_state_store.remote_enabled:
+    if st.session_state.paper_state_store.remote_error:
+        st.warning(
+            "Supabase persistence is configured but currently unavailable. "
+            "The app is using its local recovery copy. Check the Supabase URL, "
+            "service-role secret, table access, and network connection. "
+            + st.session_state.paper_state_store.remote_error
+        )
+    else:
+        st.success(
+            "Durable DEMO storage · Supabase connected. "
+            "Only DEMO balances, positions, orders, and AI history are stored."
+        )
+else:
+    st.warning(
+        "Supabase durable storage is not configured. DEMO state currently uses "
+        "local storage and may be lost after a redeploy. Add SUPABASE_URL and "
+        "SUPABASE_SERVICE_ROLE_KEY to this Streamlit app's Secrets. "
+        "Do not put the service-role key in GitHub or share it in chat."
+    )
 
 status = ai_brain.get_status()
 balance = execution_agent.get_balance("DEMO")
