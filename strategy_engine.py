@@ -5,7 +5,7 @@ This module is deliberately pure: it analyzes supplied OHLC candles and
 returns a signal proposal. It does not execute or persist trades.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Iterable
 
@@ -30,6 +30,7 @@ class StrategySignal:
     trend: str
     reason: str
     atr: Decimal | None
+    diagnostics: dict = field(default_factory=dict)
 
 
 def _decimal(value, field):
@@ -118,6 +119,10 @@ def atr(candles: list[Candle], period: int = 14) -> Decimal | None:
     return value
 
 
+def _display(value):
+    return str(value) if value is not None else None
+
+
 class AutonomousStrategy:
     """H1 trend filter + M15 EMA20 pullback confirmation."""
 
@@ -154,11 +159,28 @@ class AutonomousStrategy:
         entry = normalize_candles(entry_rows)
         required_trend = self.trend_slow + 1
         required_entry = max(self.entry_ema + 1, self.rsi_period + 1, self.atr_period + 1)
+        base_diagnostics = {
+            "h1_candles_received": len(trend),
+            "h1_candles_required": required_trend,
+            "m15_candles_received": len(entry),
+            "m15_candles_required": required_entry,
+            "trend_ema_fast_period": self.trend_fast,
+            "trend_ema_slow_period": self.trend_slow,
+            "entry_ema_period": self.entry_ema,
+            "rsi_period": self.rsi_period,
+            "atr_period": self.atr_period,
+            "minimum_confidence": self.minimum_confidence,
+        }
         if len(trend) < required_trend or len(entry) < required_entry:
+            missing = []
+            if len(trend) < required_trend:
+                missing.append(f"H1 candles {len(trend)}/{required_trend}")
+            if len(entry) < required_entry:
+                missing.append(f"M15 candles {len(entry)}/{required_entry}")
             return StrategySignal(
-                "HOLD", 0, None, None, None, "UNKNOWN", 
-                f"Insufficient candles: need at least {required_trend} H1 "
-                f"and {required_entry} M15 candles.", None
+                "HOLD", 0, None, None, None, "UNKNOWN",
+                "Insufficient candle history: " + "; ".join(missing) + ".",
+                None, {**base_diagnostics, "blocked_by": "insufficient_candles"},
             )
 
         trend_closes = [c.close for c in trend]
@@ -170,8 +192,11 @@ class AutonomousStrategy:
         volatility = atr(entry, self.atr_period)
 
         if not fast_values or not slow_values or not entry_values or momentum is None or volatility is None or volatility <= 0:
-            return StrategySignal("HOLD", 0, None, None, None, "UNKNOWN",
-                                  "Indicators could not be calculated safely.", volatility)
+            return StrategySignal(
+                "HOLD", 0, None, None, None, "UNKNOWN",
+                "Indicators could not be calculated safely.", volatility,
+                {**base_diagnostics, "blocked_by": "indicator_calculation"},
+            )
 
         fast_now, slow_now = fast_values[-1], slow_values[-1]
         entry_ema_now = entry_values[-1]
@@ -182,25 +207,63 @@ class AutonomousStrategy:
             "BEARISH" if fast_now < slow_now and trend_closes[-1] < slow_now else "SIDEWAYS"
         )
 
-        action = "HOLD"
-        confidence = 0
-        reason = "No confirmed multi-timeframe setup."
-
         bullish_pullback_reclaim = previous <= previous_ema and last > entry_ema_now
         bearish_pullback_reject = previous >= previous_ema and last < entry_ema_now
+        bullish_rsi_ok = Decimal("50") <= momentum < Decimal("70")
+        bearish_rsi_ok = Decimal("30") < momentum <= Decimal("50")
 
-        if trend_name == "BULLISH" and bullish_pullback_reclaim and Decimal("50") <= momentum < Decimal("70"):
+        diagnostics = {
+            **base_diagnostics,
+            "h1_ema_fast": _display(fast_now),
+            "h1_ema_slow": _display(slow_now),
+            "h1_latest_close": _display(trend_closes[-1]),
+            "m15_ema_current": _display(entry_ema_now),
+            "m15_ema_previous": _display(previous_ema),
+            "m15_previous_close": _display(previous),
+            "m15_latest_close": _display(last),
+            "rsi": _display(momentum),
+            "atr": _display(volatility),
+            "h1_trend": trend_name,
+            "bullish_pullback_reclaim": bullish_pullback_reclaim,
+            "bearish_pullback_reject": bearish_pullback_reject,
+            "buy_rsi_range_passed": bullish_rsi_ok,
+            "sell_rsi_range_passed": bearish_rsi_ok,
+        }
+
+        action = "HOLD"
+        confidence = 0
+        if trend_name == "BULLISH" and bullish_pullback_reclaim and bullish_rsi_ok:
             action, confidence = "BUY", 75
             reason = "H1 bullish trend; M15 reclaimed EMA; RSI confirms positive momentum."
-        elif trend_name == "BEARISH" and bearish_pullback_reject and Decimal("30") < momentum <= Decimal("50"):
+        elif trend_name == "BEARISH" and bearish_pullback_reject and bearish_rsi_ok:
             action, confidence = "SELL", 75
             reason = "H1 bearish trend; M15 rejected EMA; RSI confirms negative momentum."
+        else:
+            blockers = []
+            if trend_name == "SIDEWAYS":
+                blockers.append("H1 EMA trend filter is SIDEWAYS; no directional trend is confirmed")
+            elif trend_name == "BULLISH":
+                if not bullish_pullback_reclaim:
+                    blockers.append("M15 price has not confirmed a reclaim above EMA")
+                if not bullish_rsi_ok:
+                    blockers.append(f"M15 RSI {momentum:.2f} is outside the BUY range [50, 70)")
+            elif trend_name == "BEARISH":
+                if not bearish_pullback_reject:
+                    blockers.append("M15 price has not confirmed a rejection below EMA")
+                if not bearish_rsi_ok:
+                    blockers.append(f"M15 RSI {momentum:.2f} is outside the SELL range (30, 50]")
+            reason = "; ".join(blockers) if blockers else "No confirmed multi-timeframe setup."
+            diagnostics["blocked_by"] = blockers or ["no_confirmed_setup"]
 
         if confidence < self.minimum_confidence:
             action, confidence = "HOLD", 0
 
+        diagnostics["action"] = action
+        diagnostics["confidence"] = confidence
+        diagnostics["reason"] = reason
+
         if action == "HOLD":
-            return StrategySignal(action, confidence, None, None, None, trend_name, reason, volatility)
+            return StrategySignal(action, confidence, None, None, None, trend_name, reason, volatility, diagnostics)
 
         stop_distance = volatility * self.stop_multiple
         target_distance = volatility * self.target_multiple
@@ -212,7 +275,12 @@ class AutonomousStrategy:
             target = last - target_distance
 
         if stop <= 0 or target <= 0:
-            return StrategySignal("HOLD", 0, None, None, None, trend_name,
-                                  "Calculated risk levels were invalid; trade blocked.", volatility)
+            reason = "Calculated risk levels were invalid; trade blocked."
+            diagnostics["blocked_by"] = "invalid_risk_levels"
+            diagnostics["reason"] = reason
+            return StrategySignal("HOLD", 0, None, None, None, trend_name, reason, volatility, diagnostics)
 
-        return StrategySignal(action, confidence, last, stop, target, trend_name, reason, volatility)
+        diagnostics["entry_price"] = _display(last)
+        diagnostics["stop_loss"] = _display(stop)
+        diagnostics["take_profit"] = _display(target)
+        return StrategySignal(action, confidence, last, stop, target, trend_name, reason, volatility, diagnostics)
