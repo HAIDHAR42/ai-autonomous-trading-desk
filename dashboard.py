@@ -21,6 +21,8 @@ from agents.sizing_agent import SizingAgent
 from orders_agent import OrdersAgent
 from trade_agent import TradeAgent
 from market_data import MarketDataProvider
+from tiingo_history import TiingoHistoryProvider
+from autonomous_runner import AutonomousRunner
 
 
 st.set_page_config(
@@ -76,6 +78,18 @@ if "ai_brain" not in st.session_state:
         execution_agent=st.session_state.execution_agent,
     )
 
+if "tiingo_history_provider" not in st.session_state:
+    st.session_state.tiingo_history_provider = TiingoHistoryProvider(
+        api_key=st.session_state.market_data_provider.api_key
+    )
+
+if "autonomous_runner" not in st.session_state:
+    st.session_state.autonomous_runner = AutonomousRunner(
+        brain=st.session_state.ai_brain,
+        history_provider=st.session_state.tiingo_history_provider,
+        market_data_provider=st.session_state.market_data_provider,
+    )
+
 execution_agent = st.session_state.execution_agent
 execution_agent.state_store = st.session_state.paper_state_store
 ai_brain = st.session_state.ai_brain
@@ -121,6 +135,51 @@ else:
         "Add TIINGO_API_KEY to the app hosting secrets/environment; "
         "a GitHub Actions secret is not automatically shared with the app."
     )
+
+st.subheader("Autonomous strategy · DEMO only")
+st.caption(
+    "Fetches Tiingo H1 and M15 candles, creates a technical signal, and sends "
+    "it through AI Brain risk checks. It prepares paper-order requests only; "
+    "it does not execute orders."
+)
+auto_col1, auto_col2 = st.columns(2)
+with auto_col1:
+    autonomous_symbol = st.selectbox(
+        "Autonomous scan symbol",
+        ["BTCUSD", "ETHUSD", "EURUSD", "GBPUSD", "USDJPY", "XAUUSD"],
+        key="autonomous_scan_symbol",
+    )
+with auto_col2:
+    autonomous_market = st.selectbox(
+        "Autonomous scan market",
+        ["CRYPTO", "FOREX"],
+        key="autonomous_scan_market",
+    )
+if st.button(
+    "Run autonomous DEMO analysis",
+    disabled=not provider_status["configured"],
+    use_container_width=True,
+):
+    try:
+        result = st.session_state.autonomous_runner.run_symbol(
+            autonomous_symbol, autonomous_market
+        )
+        st.session_state.last_autonomous_result = result
+        st.success("Autonomous technical analysis completed.")
+    except Exception as exc:
+        st.session_state.last_autonomous_error = str(exc)
+        st.error(f"Autonomous analysis could not be completed: {exc}")
+
+if "last_autonomous_result" in st.session_state:
+    st.markdown("**Latest autonomous result**")
+    st.json(st.session_state.last_autonomous_result)
+    if st.session_state.last_autonomous_result["brain_decision"].get("order_request"):
+        st.info(
+            "Risk-approved DEMO paper-order request prepared for review. "
+            "No order was executed."
+        )
+if "last_autonomous_error" in st.session_state:
+    st.warning(st.session_state.last_autonomous_error)
 
 if st.button("Refresh live prices from Tiingo", disabled=not provider_status["configured"]):
     requested_symbols = [
