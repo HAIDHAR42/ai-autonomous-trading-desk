@@ -1,9 +1,8 @@
-
 name: Trading Desk Agent Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/autonomous-demo-engine"]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -37,5 +36,6 @@ jobs:
             test_trade_agent \
             test_signals_agent \
             test_ai_brain \
-            test_state_store
-          
+            test_state_store \
+            test_strategy_engine \
+            test_tiingo_history
