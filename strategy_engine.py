@@ -179,7 +179,7 @@ class AutonomousStrategy:
                 missing.append(f"M15 candles {len(entry)}/{required_entry}")
             return StrategySignal(
                 "HOLD", 0, None, None, None, "UNKNOWN",
-                "Insufficient candle history: " + "; ".join(missing) + ".",
+                "Insufficient candles: " + "; ".join(missing) + ".",
                 None, {**base_diagnostics, "blocked_by": "insufficient_candles"},
             )
 
