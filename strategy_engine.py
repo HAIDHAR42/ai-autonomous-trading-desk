@@ -123,6 +123,51 @@ def _display(value):
     return str(value) if value is not None else None
 
 
+def market_structure(candles: list[Candle], left: int = 2, right: int = 2) -> dict:
+    """Return confirmed swing structure, BOS and liquidity-sweep diagnostics."""
+    if left < 1 or right < 1:
+        raise ValueError("Market-structure pivot windows must be positive.")
+    highs = [c.high for c in candles]
+    lows = [c.low for c in candles]
+    swing_highs, swing_lows = [], []
+    for index in range(left, len(candles) - right):
+        high, low = highs[index], lows[index]
+        if all(high > x for x in highs[index-left:index]) and all(high >= x for x in highs[index+1:index+right+1]):
+            swing_highs.append((index, high))
+        if all(low < x for x in lows[index-left:index]) and all(low <= x for x in lows[index+1:index+right+1]):
+            swing_lows.append((index, low))
+    last_close = candles[-1].close if candles else None
+    latest_highs, latest_lows = swing_highs[-2:], swing_lows[-2:]
+    high_pattern = "UNCONFIRMED"
+    low_pattern = "UNCONFIRMED"
+    if len(latest_highs) == 2:
+        high_pattern = "HH" if latest_highs[-1][1] > latest_highs[-2][1] else ("LH" if latest_highs[-1][1] < latest_highs[-2][1] else "EQH")
+    if len(latest_lows) == 2:
+        low_pattern = "HL" if latest_lows[-1][1] > latest_lows[-2][1] else ("LL" if latest_lows[-1][1] < latest_lows[-2][1] else "EQL")
+    if high_pattern == "HH" and low_pattern == "HL":
+        bias = "BULLISH"
+    elif high_pattern == "LH" and low_pattern == "LL":
+        bias = "BEARISH"
+    else:
+        bias = "MIXED" if latest_highs and latest_lows else "UNCONFIRMED"
+    swing_high = latest_highs[-1][1] if latest_highs else None
+    swing_low = latest_lows[-1][1] if latest_lows else None
+    bullish_bos = bool(swing_high is not None and last_close > swing_high)
+    bearish_bos = bool(swing_low is not None and last_close < swing_low)
+    bullish_sweep = bool(swing_low is not None and candles[-1].low < swing_low and last_close > swing_low) if candles else False
+    bearish_sweep = bool(swing_high is not None and candles[-1].high > swing_high and last_close < swing_high) if candles else False
+    return {
+        "swing_high_pattern": high_pattern, "swing_low_pattern": low_pattern,
+        "structure_bias": bias,
+        "last_confirmed_swing_high": _display(swing_high),
+        "last_confirmed_swing_low": _display(swing_low),
+        "bullish_bos": bullish_bos, "bearish_bos": bearish_bos,
+        "bullish_liquidity_sweep": bullish_sweep, "bearish_liquidity_sweep": bearish_sweep,
+        "confirmed_swing_highs": len(swing_highs), "confirmed_swing_lows": len(swing_lows),
+        "pivot_left_bars": left, "pivot_right_bars": right,
+    }
+
+
 class AutonomousStrategy:
     """H1 trend filter + M15 EMA20 pullback confirmation."""
 
@@ -211,6 +256,7 @@ class AutonomousStrategy:
         bearish_pullback_reject = previous >= previous_ema and last < entry_ema_now
         bullish_rsi_ok = Decimal("50") <= momentum < Decimal("70")
         bearish_rsi_ok = Decimal("30") < momentum <= Decimal("50")
+        structure = market_structure(entry)
 
         diagnostics = {
             **base_diagnostics,
@@ -228,16 +274,17 @@ class AutonomousStrategy:
             "bearish_pullback_reject": bearish_pullback_reject,
             "buy_rsi_range_passed": bullish_rsi_ok,
             "sell_rsi_range_passed": bearish_rsi_ok,
+            **structure,
         }
 
         action = "HOLD"
         confidence = 0
-        if trend_name == "BULLISH" and bullish_pullback_reclaim and bullish_rsi_ok:
+        if trend_name == "BULLISH" and bullish_pullback_reclaim and bullish_rsi_ok and structure["structure_bias"] == "BULLISH" and structure["bullish_bos"]:
             action, confidence = "BUY", 75
-            reason = "H1 bullish trend; M15 reclaimed EMA; RSI confirms positive momentum."
-        elif trend_name == "BEARISH" and bearish_pullback_reject and bearish_rsi_ok:
+            reason = "H1 bullish trend; M15 EMA reclaim and RSI confirmed; HH/HL structure and bullish BOS confirmed."
+        elif trend_name == "BEARISH" and bearish_pullback_reject and bearish_rsi_ok and structure["structure_bias"] == "BEARISH" and structure["bearish_bos"]:
             action, confidence = "SELL", 75
-            reason = "H1 bearish trend; M15 rejected EMA; RSI confirms negative momentum."
+            reason = "H1 bearish trend; M15 EMA rejection and RSI confirmed; LH/LL structure and bearish BOS confirmed."
         else:
             blockers = []
             if trend_name == "SIDEWAYS":
@@ -247,11 +294,19 @@ class AutonomousStrategy:
                     blockers.append("M15 price has not confirmed a reclaim above EMA")
                 if not bullish_rsi_ok:
                     blockers.append(f"M15 RSI {momentum:.2f} is outside the BUY range [50, 70)")
+                if structure["structure_bias"] != "BULLISH":
+                    blockers.append("M15 structure is not HH/HL bullish")
+                if not structure["bullish_bos"]:
+                    blockers.append("M15 bullish BOS has not been confirmed")
             elif trend_name == "BEARISH":
                 if not bearish_pullback_reject:
                     blockers.append("M15 price has not confirmed a rejection below EMA")
                 if not bearish_rsi_ok:
                     blockers.append(f"M15 RSI {momentum:.2f} is outside the SELL range (30, 50]")
+                if structure["structure_bias"] != "BEARISH":
+                    blockers.append("M15 structure is not LH/LL bearish")
+                if not structure["bearish_bos"]:
+                    blockers.append("M15 bearish BOS has not been confirmed")
             reason = "; ".join(blockers) if blockers else "No confirmed multi-timeframe setup."
             diagnostics["blocked_by"] = blockers or ["no_confirmed_setup"]
 
