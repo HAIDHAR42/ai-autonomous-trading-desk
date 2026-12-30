@@ -173,6 +173,42 @@ if st.button(
 if "last_autonomous_result" in st.session_state:
     st.markdown("**Latest autonomous result**")
     st.json(st.session_state.last_autonomous_result)
+
+    # Render strategy diagnostics separately for easy review.
+    strategy_result = st.session_state.last_autonomous_result.get("strategy", {})
+    strategy_diagnostics = strategy_result.get("diagnostics", {})
+    if strategy_diagnostics:
+        st.markdown("**Market Structure diagnostics**")
+        structure_fields = [
+            ("Swing high pattern", "swing_high_pattern"),
+            ("Swing low pattern", "swing_low_pattern"),
+            ("Structure bias", "structure_bias"),
+            ("Last confirmed swing high", "last_confirmed_swing_high"),
+            ("Last confirmed swing low", "last_confirmed_swing_low"),
+            ("Bullish BOS", "bullish_bos"),
+            ("Bearish BOS", "bearish_bos"),
+            ("Bullish liquidity sweep", "bullish_liquidity_sweep"),
+            ("Bearish liquidity sweep", "bearish_liquidity_sweep"),
+            ("Confirmed swing highs", "confirmed_swing_highs"),
+            ("Confirmed swing lows", "confirmed_swing_lows"),
+        ]
+        st.dataframe(
+            [
+                {
+                    "Market Structure metric": label,
+                    "Result": strategy_diagnostics.get(key, "Not returned by strategy"),
+                }
+                for label, key in structure_fields
+            ],
+            use_container_width=True,
+            hide_index=True,
+        )
+    else:
+        st.warning(
+            "Strategy diagnostics were not returned. Check that the deployed "
+            "app is running the latest autonomous strategy code."
+        )
+
     if st.session_state.last_autonomous_result["brain_decision"].get("order_request"):
         st.info(
             "Risk-approved DEMO paper-order request prepared for review. "
