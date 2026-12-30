@@ -11,10 +11,12 @@ class TestMarketDataProvider(unittest.TestCase):
         self.provider = MarketDataProvider(api_key="test_key")
         self.quote = {
             "ticker": "btcusd",
-            "quoteTimestamp": "2026-12-29T10:00:00+00:00",
-            "bidPrice": 90000.1,
-            "askPrice": 90001.2,
-            "midPrice": 90000.65,
+            "topOfBookData": {
+                "quoteTimestamp": "2026-12-29T10:00:00+00:00",
+                "bidPrice": 90000.1,
+                "askPrice": 90001.2,
+                "midPrice": 90000.65,
+            },
         }
 
     def mock_response(self, data):
@@ -57,7 +59,7 @@ class TestMarketDataProvider(unittest.TestCase):
         self.assertEqual(result["source"], "Tiingo Market Data Provider")
         self.provider.session.get.assert_called_once()
         self.assertIn(
-            "/tiingo/crypto/prices",
+            "/tiingo/crypto/top",
             self.provider.session.get.call_args[0][0]
         )
         self.assertEqual(
