@@ -13,9 +13,10 @@ class TestTiingoPricesAgentIntegration(unittest.TestCase):
         response.raise_for_status.return_value = None
         response.json.return_value = [{
             "ticker": "btcusd",
-            "quoteTimestamp": "2026-12-29T10:00:00Z",
-            "bidPrice": 90000.1,
-            "askPrice": 90001.2,
+            "priceData": {
+                "date": "2026-12-29T10:00:00Z",
+                "close": 90000.65,
+            },
         }]
         session.get.return_value = response
 
@@ -26,18 +27,20 @@ class TestTiingoPricesAgentIntegration(unittest.TestCase):
         price = prices_agent.process_price(
             symbol=quote["symbol"],
             market=quote["market"],
-            bid=quote["bid"],
-            ask=quote["ask"],
+            bid=quote.get("bid"),
+            ask=quote.get("ask"),
             source=quote["source"],
             timestamp=quote["timestamp"],
+            last_price=quote.get("last_price"),
+            price_type=quote.get("price_type", "BID_ASK"),
         )
 
         self.assertEqual(
             prices_agent.get_price("BTCUSD", "CRYPTO"),
             price,
         )
-        self.assertEqual(price.bid, quote["bid"])
-        self.assertEqual(price.ask, quote["ask"])
+        self.assertEqual(price.last_price, quote["last_price"])
+        self.assertEqual(price.price_type, "LAST_PRICE")
         self.assertEqual(
             price.timestamp,
             datetime(2026, 12, 29, 10, 0, tzinfo=timezone.utc),
