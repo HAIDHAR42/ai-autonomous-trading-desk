@@ -39,15 +39,40 @@ class TestPaperStateStore(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             store = PaperStateStore(Path(folder) / "paper.json")
             agent = ExecutionAgent(Decimal("10000"))
+            brain = type("Brain", (), {})()
+            brain.decisions = [{"symbol": "BTCUSD", "decision": "BUY"}]
+            brain.get_decisions = lambda: brain.decisions
+            requests = OrdersAgent()
+            requests.prepare_order({
+                "symbol": "BTCUSD",
+                "market": "CRYPTO",
+                "decision": "BUY",
+                "approved": True,
+                "risk_approved": True,
+                "account_mode": "DEMO",
+                "entry_price": "100",
+                "position_size": "1",
+                "timestamp": "2026-12-30T12:00:00+00:00",
+            })
+            store.save(agent, ai_brain=brain, orders_agent=requests)
             agent.state_store = store
             agent.execute_order(
                 "BTCUSD", "CRYPTO", "LONG", "OPEN", "1", "100"
             )
 
             restored = ExecutionAgent(Decimal("1"))
-            self.assertTrue(store.load(restored))
+            restored_brain = type("Brain", (), {"decisions": []})()
+            restored_brain.get_decisions = lambda: restored_brain.decisions
+            restored_requests = OrdersAgent()
+            self.assertTrue(store.load(
+                restored,
+                ai_brain=restored_brain,
+                orders_agent=restored_requests,
+            ))
             self.assertEqual(len(restored.get_orders("DEMO")), 1)
             self.assertEqual(len(restored.get_positions("DEMO")), 1)
+            self.assertEqual(len(restored_brain.decisions), 1)
+            self.assertEqual(len(restored_requests.get_requests()), 1)
 
     def test_missing_file_returns_false(self):
         with tempfile.TemporaryDirectory() as folder:
